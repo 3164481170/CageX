@@ -128,3 +128,66 @@ func TestReuseVerifiedOnly(t *testing.T) {
 		t.Fatal(e, entries)
 	}
 }
+
+func TestSavedFullInBaseBundle(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "main"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main", "state.json"), []byte(`{"Port":6091,"Password":"12345678","BuildProxy":"secret","Mode":"full"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := request{Name: "main", Action: "profile"}
+	got, e := execute(context.Background(), dir, r, func(string) {})
+	if e != nil || got != (result{Mode: "full", Port: 6091}) {
+		t.Fatal("profile must only return version and port", e)
+	}
+	r.Action = "start"
+	r.Mode = "base"
+	r.Port = 6091
+	if _, e = execute(context.Background(), dir, r, func(string) {}); e == nil || !strings.Contains(e.Error(), "保存设置") {
+		t.Fatal("silent mismatch", e)
+	}
+	tr, _ := newTransfers("", func(string) {}, nil)
+	e = tr.obtain(context.Background(), dir, plan("full", false, true), true)
+	if e == nil || !strings.Contains(e.Error(), "383.0 MB") || !strings.Contains(e.Error(), "允许联网补齐") {
+		t.Fatal(e)
+	}
+	if fullIncluded(dir) {
+		t.Fatal("missing components")
+	}
+}
+
+func TestOfflineSupplement(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/runtime.tar" {
+			t.Errorf("requested cached file %s", r.URL.Path)
+		}
+		io.WriteString(w, "0123456789")
+	}))
+	defer s.Close()
+	base := example(s.URL + "/desktop")
+	extra := example(s.URL + "/runtime.tar")
+	extra.Name = "runtime.tar"
+	for path, value := range map[string]string{payload(src, base): "0123456789", payload(dst, base): "bad"} {
+		if e := os.WriteFile(path, []byte(value), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	list := []asset{base, extra}
+	ctx := context.Background()
+	if e := reuseCache(ctx, src, dst, list); e != nil {
+		t.Fatal(e)
+	}
+	tr, _ := newTransfers("", func(string) {}, nil)
+	if e := tr.obtain(ctx, dst, list, false); e != nil {
+		t.Fatal(e)
+	}
+	if !verified(payload(dst, base), base) || !verified(payload(dst, extra), extra) {
+		t.Fatal("incomplete cache")
+	}
+	if _, err := os.Stat(payload(src, extra)); !os.IsNotExist(err) {
+		t.Fatal("changed original offline package")
+	}
+}

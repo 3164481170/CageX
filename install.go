@@ -57,7 +57,7 @@ func gatewayAvailable(ctx context.Context) bool {
 	return id == "sha256:5cd2dcc270e48558da9df72cdda53dbd40d61cbde677095e82b6aea7eb8b1571" || id == "sha256:bb7a99c5546a105f03a907723246b4fd1f9bfe5e919e0d47318110a48ff59a25"
 }
 func baseAvailable(ctx context.Context) bool {
-	id := imageID(ctx, "cagex-workbench:"+version+"-base")
+	id := imageID(ctx, "cagex-workbench:"+imageVersion+"-base")
 	return id == "sha256:e747d84e66c4ed25afbe8378f76add86105f140d99fbf9a95d3e3d2b62899f12" || id == "sha256:49b1b2c6084a03c849a9a4f5d047ea3af35abfa43ea5abca6ef00f8fdadf5f1c"
 }
 
@@ -97,7 +97,7 @@ func installFull(ctx context.Context, dir string, log logFn) error {
 	if e = write(filepath.Join(d, ".dockerignore"), []byte("*\n!desktop.deb\n!cli.tgz\n!runtime.tar\n")); e != nil {
 		return e
 	}
-	cmd := exec.CommandContext(ctx, "docker", "build", "--network=none", "--pull=false", "--progress=plain", "-t", "cagex-workbench:"+version+"-full", ".")
+	cmd := exec.CommandContext(ctx, "docker", "build", "--network=none", "--pull=false", "--progress=plain", "-t", "cagex-workbench:"+imageVersion+"-full", ".")
 	cmd.Dir = d
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
@@ -162,9 +162,13 @@ func prepare(ctx context.Context, root string, r request, p profile, log logFn, 
 		return empty, e
 	}
 	exeDir := filepath.Dir(exe)
-	dir := filepath.Join(root, "cache", version+"-amd64")
+	cache := filepath.Join(root, "cache", imageVersion+"-amd64")
+	dir := cache
 	offlineDir := filepath.Join(exeDir, "offline")
 	_, offlineErr := os.Stat(offlineDir)
+	if offlineErr != nil && !os.IsNotExist(offlineErr) {
+		return empty, errors.New("无法读取离线目录，请检查访问权限")
+	}
 	offline := offlineErr == nil
 	export := r.Action == "export"
 	if offline {
@@ -180,7 +184,7 @@ func prepare(ctx context.Context, root string, r request, p profile, log logFn, 
 		}
 		dir = filepath.Join(home, "CageX-Offline-"+version+"-"+p.Mode, "offline")
 	}
-	if offline && r.Action != "probe" {
+	if offline && !r.Repair && r.Action != "probe" {
 		r.Download = ""
 	}
 	t, e := newTransfers(r.Download, log, report)
@@ -193,17 +197,24 @@ func prepare(ctx context.Context, root string, r request, p profile, log logFn, 
 		}
 		return result{Message: "下载源预检通过。此项不测试桌面运行代理。"}, nil
 	}
-	full := p.Mode == "full" && (export || r.Action == "rebuild" || imageID(ctx, "cagex-workbench:"+version+"-full") == "")
+	full := p.Mode == "full" && (export || r.Action == "rebuild" || imageID(ctx, "cagex-workbench:"+imageVersion+"-full") == "")
 	base := export || !gatewayAvailable(ctx) || (full || p.Mode == "base" || r.Action == "rebuild") && !baseAvailable(ctx)
 	list := plan(p.Mode, base, full)
 	if len(list) > 0 {
-		if offline {
+		if offline && r.Repair {
+			log("校验本地离线包和下载缓存，只联网补齐缺失或损坏的文件")
+			if e = reuseCache(ctx, offlineDir, cache, list); e != nil {
+				return empty, fmt.Errorf("无法将离线文件复制到本机缓存，请检查空间和权限：%w", e)
+			}
+			dir = cache
+			offline = false
+		} else if offline {
 			log("使用本地离线包 · 校验文件完整性")
 		} else {
 			log("检查已下载的文件，完整文件可复用")
 		}
 		if export {
-			if e = reuseCache(ctx, filepath.Join(root, "cache", version+"-amd64"), dir, list); e != nil {
+			if e = reuseCache(ctx, cache, dir, list); e != nil {
 				return empty, e
 			}
 		}
@@ -238,7 +249,7 @@ func reuseCache(ctx context.Context, src, dst string, list []asset) error {
 			return ctx.Err()
 		}
 		from, to := payload(src, a), payload(dst, a)
-		if _, err := os.Stat(to); err == nil || !verified(from, a) {
+		if verified(to, a) || !verified(from, a) {
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(to), 0700); err != nil {

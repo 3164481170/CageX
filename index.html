@@ -27,9 +27,14 @@ progress{margin:14px 0 6px;width:100%;height:11px;accent-color:#92f0c8}
 #log{max-height:340px;overflow-y:auto;font-size:13px}
 #pause{width:auto;color:#92f0c8;background:#ffffff14;margin:10px 0;font-size:12px;padding:6px 12px}
 @media(max-width:460px){article,aside{padding:16px}.line{gap:6px}#downloadView .line{flex-wrap:wrap}}
+#desktop{margin:10px 0 5px;background:#e4f5ec}#media{border-radius:12px;background:#edf6f5;padding:14px;margin:0 0 16px;font-size:13px}
+#media label{display:flex;align-items:center;gap:8px;margin:10px 0 0}
+#repair{width:16px;height:16px;margin:0;accent-color:#136c5e}
+#saved{display:block;margin:0 0 12px;color:#146356}
+#saved:empty{display:none}
 </style>
 <main data-local="online">
-<header><strong><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#102f38"/><path d="M26 10H14L8 20l6 10h12M19 14l11 12m0-12L19 26" stroke="#92f0c8" stroke-width="3" fill="none"/></svg>CageX</strong><small>仅限本机 · v0.2.0</small></header>
+<header><strong><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#102f38"/><path d="M26 10H14L8 20l6 10h12M19 14l11 12m0-12L19 26" stroke="#92f0c8" stroke-width="3" fill="none"/></svg>CageX</strong><small>仅限本机 · v0.2.1</small></header>
 <h1>启动你的工作空间</h1>
 <p>先启动 Docker。x64 预构建桌面支持断点续传。已准备好离线包时，直接从离线目录启动。</p>
 <section>
@@ -39,13 +44,20 @@ progress{margin:14px 0 6px;width:100%;height:11px;accent-color:#92f0c8}
 <label>实例名称<input id="name" value="main" maxlength="24" autocomplete="off" spellcheck="false"></label>
 <label>本机端口<input id="port" value="6080" type="number" min="1024" max="65535"></label>
 </div>
-<label>桌面版本<select id="mode"><option value="full">完整版 · Claude Desktop + Claude Code</option><option value="base">基础版 · Chromium + 终端</option></select></label>
-<label>桌面运行代理 · 混合端口或 VLESS<input id="proxy" type="password" placeholder="首次必填，已有实例留空沿用" autocomplete="off"></label>
+<label>桌面版本<select id="mode"><option value="full">完整版 · Claude Desktop（实验性）+ Claude Code</option><option value="base">基础版 · Chromium + 终端</option></select></label>
+<small id="saved"></small>
+<div id="media" hidden>
+<div id="notice" aria-live="polite"></div>
+<label><input type="checkbox" id="repair" autocomplete="off">允许联网补齐缺失或损坏的文件</label>
+</div>
+<label>桌面运行代理 · 混合端口或 VLESS<input id="proxy" type="password" autocomplete="new-password" placeholder="首次必填，已有实例留空沿用" autocomplete="off"></label>
 <label>下载代理 · 可选 HTTP 端口<input id="download" inputmode="url" placeholder="留空使用系统网络，或填 7890 / 内网 IP:端口" autocomplete="off"></label>
 <div class="line tools"><button data-action="probe">检测下载源</button><button data-action="export">生成离线包</button></div>
 <small>下载独立于桌面代理。首次创建后，端口、版本与网络配置随实例保存。修改已有配置时请先停止，核对版本和端口后再保存。</small>
 <button id="start" data-action="start">一键部署 / 启动　→</button>
 <div class="line"><button data-action="status">查状态</button><button data-action="stop">停止</button><button data-action="save">保存设置</button><button data-action="rebuild">重建镜像</button></div>
+<button id="desktop" data-action="desktop">启动并检测 Claude Desktop</button>
+<small>仅限运行中的完整版。检测窗口不代表已登录。</small>
 </article>
 <aside>
 <div class="line"><small>运行记录</small><code id="state">待命</code></div>
@@ -74,13 +86,50 @@ function note(line){
  const row=document.createElement('div');row.textContent=line;el('log').append(row);el('log').scrollTop=el('log').scrollHeight
 }
 function clearResult(){el('ready').hidden=true;el('password').textContent='';el('open').removeAttribute('href')}
-el('name').oninput=clearResult
+
 el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('password').textContent);el('copy').textContent='已复制'}catch{el('copy').textContent='请手动复制'}}
-if(document.querySelector('main').dataset.local==='offline'){
- el('download').closest('label').hidden=true
+const local=document.querySelector('main').dataset.local==='offline'
+const defaultMode=el('mode').value
+let saved=null,lookup=0
+function refresh(){
+ const full=el('mode').value==='full'
+ const mismatch=saved&&(saved.Mode!==el('mode').value||saved.Port!==Number(el('port').value))
+ el('saved').textContent=saved?'已保存 · '+(saved.Mode==='full'?'完整版':'基础版')+' · 端口 '+saved.Port+(mismatch?'。要修改请先停止实例，再点“保存设置”。':''):''
+ if(!local)return
+ el('media').hidden=false
+ el('notice').textContent=full&&defaultMode==='base'
+  ?'当前选择完整版。离线目录缺少完整版组件，若本机尚未安装，可联网补齐约 383 MB。仅使用基础版可改用新实例名并选择基础版。'
+  :'已识别离线目录。默认只使用本地文件，安装前会校验完整性。'
+ el('download').closest('label').hidden=!el('repair').checked
  document.querySelector('.tools').hidden=true
- el('log').textContent='已识别离线目录。请选择与离线包对应的版本并使用新实例名，桌面服务仍需要运行代理。'
 }
+const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'}
+async function loadProfile(){
+ const id=++lookup,name=el('name').value.trim()
+ saved=null
+ refresh()
+ if(!/^[a-z][a-z0-9-]{0,23}$/.test(name))return
+ try{
+  const res=await fetch('/manage',{method:'POST',headers,body:JSON.stringify({action:'profile',name})})
+  if(!res.ok)return
+  const data=await res.json()
+  if(id!==lookup||name!==el('name').value.trim())return
+  if(data.Mode){
+   saved=data
+   el('mode').value=data.Mode
+   el('port').value=data.Port
+  }else if(!data.Message){
+   el('mode').value=defaultMode
+   el('port').value=6080
+  }
+  refresh()
+ }catch{}
+}
+el('name').oninput=()=>{clearResult();loadProfile()}
+el('mode').onchange=el('port').oninput=()=>{lookup++;refresh()}
+el('repair').onchange=refresh
+if(local)el('log').textContent='已识别离线目录。已有实例会自动显示保存的版本与端口，桌面运行代理留空可沿用原配置。'
+loadProfile()
 let updatedAt=0
 setInterval(()=>{
  if(updatedAt&&Date.now()-updatedAt>5000){
@@ -103,6 +152,7 @@ function transfer(p){
  el('pause').disabled=false;el('pause').hidden=ratio===1
 }
 async function run(action){
+ lookup++
  const controller=new AbortController()
  el('pause').onclick=()=>controller.abort()
  el('downloadView').hidden=true
@@ -112,10 +162,10 @@ async function run(action){
  clearResult();el('log').textContent='';el('state').textContent='进行中';el('copy').textContent='复制'
  const controls=document.querySelectorAll('button,input,select')
  controls.forEach(c=>c.disabled=true)
- const body=JSON.stringify({action,download:el('download').value.trim(),name:el('name').value.trim(),port:Number(el('port').value),mode:el('mode').value,proxy:['start','save'].includes(action)?el('proxy').value:''})
+ const body=JSON.stringify({action,repair:local&&el('repair').checked,download:el('download').value.trim(),name:el('name').value.trim(),port:Number(el('port').value),mode:el('mode').value,proxy:['start','save'].includes(action)?el('proxy').value:''})
  if(['start','save'].includes(action))el('proxy').value=''
  try{
- const res=await fetch('/manage',{signal:controller.signal,method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body})
+ const res=await fetch('/manage',{signal:controller.signal,method:'POST',headers,body})
  if(!res.ok)throw Error(await res.text())
  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
  let pending='',last
@@ -126,6 +176,7 @@ async function run(action){
  }
  if(!last)throw Error('未收到启动器响应')
  el('state').textContent=last.Message.startsWith('未完成')?'未完成':'完成'
+ if(['save','start'].includes(action)&&el('state').textContent==='完成')loadProfile()
  if(last.URL){
  el('password').textContent=last.Password;el('open').href=last.URL;el('ready').hidden=false
  }

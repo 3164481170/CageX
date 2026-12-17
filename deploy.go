@@ -22,7 +22,10 @@ import (
 //go:embed bundle
 var files embed.FS
 
-const version = "0.2.0"
+const version = "0.2.1"
+
+// The launcher patch reuses the same manifest, cache and Docker tags.
+const imageVersion = "0.2.0"
 
 type profile struct {
 	Port                       int
@@ -30,12 +33,15 @@ type profile struct {
 }
 type request struct {
 	Action, Name, Proxy, Mode, Download string
+	Repair                              bool
 	Report                              func(progress) `json:"-"`
 	Port                                int
 }
 type result struct {
 	Message       string
 	URL, Password string
+	Mode          string    `json:",omitempty"`
+	Port          int       `json:",omitempty"`
 	Progress      *progress `json:",omitempty"`
 }
 type logFn func(string)
@@ -103,6 +109,13 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 	if !fresh && (err != nil || json.Unmarshal(raw, &p) != nil || len(p.Password) != 8) {
 		return res, errors.New("无法读取实例配置，请检查本地文件")
 	}
+	if r.Action == "profile" {
+		// Do not expose passwords, proxy configuration or paths to the form.
+		if fresh {
+			return res, nil
+		}
+		return result{Mode: p.Mode, Port: p.Port}, nil
+	}
 	if fresh {
 		if r.Action != "start" {
 			return res, errors.New("尚未创建这个实例")
@@ -116,7 +129,7 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 	if p.Port < 1024 || p.Port > 65535 || (p.Mode != "full" && p.Mode != "base") {
 		return res, errors.New("桌面端口须在 1024–65535，版本请选择 full 或 base")
 	}
-	if r.Action != "start" && r.Action != "stop" && r.Action != "status" && r.Action != "rebuild" && r.Action != "save" {
+	if r.Action != "start" && r.Action != "stop" && r.Action != "status" && r.Action != "desktop" && r.Action != "rebuild" && r.Action != "save" {
 		return res, errors.New("未知操作")
 	}
 	var candidate []byte
@@ -129,6 +142,9 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 		p.BuildProxy = b
 	}
 	if !fresh && (r.Action == "start" || r.Action == "rebuild") {
+		if r.Mode != p.Mode || r.Port != p.Port {
+			return res, fmt.Errorf("实例 %s 已保存 %s · 端口 %d。请恢复原选择后启动，或先停止实例再点“保存设置”", r.Name, p.Mode, p.Port)
+		}
 		log(fmt.Sprintf("沿用实例 %s · %s · 端口 %d", r.Name, p.Mode, p.Port))
 	}
 	log("检查 Docker 与 Compose")
@@ -147,7 +163,7 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 	if fast {
 		gw = localGateway
 	}
-	env := append(os.Environ(), "CX_GATEWAY="+gw, fmt.Sprintf("CX_PORT=%d", p.Port), "CX_MODE="+p.Mode, "CX_TAG="+version+"-"+p.Mode, "CX_PASSWORD="+p.Password, "CX_BUILD_PROXY="+p.BuildProxy, "COMPOSE_DISABLE_ENV_FILE=1")
+	env := append(os.Environ(), "CX_GATEWAY="+gw, fmt.Sprintf("CX_PORT=%d", p.Port), "CX_MODE="+p.Mode, "CX_TAG="+imageVersion+"-"+p.Mode, "CX_PASSWORD="+p.Password, "CX_BUILD_PROXY="+p.BuildProxy, "COMPOSE_DISABLE_ENV_FILE=1")
 	compose := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "docker", append([]string{"compose", "-p", "cagex-" + r.Name, "-f", "stack.yaml"}, args...)...)
 		cmd.Env = env
@@ -177,7 +193,7 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 		_, e := compose("down", "--timeout", "15")
 		return result{Message: "已停止并保留个人卷"}, e
 	}
-	if r.Action == "status" {
+	if r.Action == "status" || r.Action == "desktop" {
 		status, e := compose("ps", "--format", "{{.Service}}  {{.State}}  {{.Health}}")
 		if e != nil {
 			return res, e
@@ -187,7 +203,26 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 			res.Message = "已停止"
 		}
 		if strings.Count(status, "running  healthy") < 2 {
+			if r.Action == "desktop" {
+				return res, errors.New("请先启动工作空间并等待桌面就绪")
+			}
 			return res, nil
+		}
+		if r.Action == "desktop" {
+			if p.Mode != "full" {
+				res.Message = desktopStatus("missing")
+			} else {
+				script, e := files.ReadFile("bundle/launch-claude")
+				if e != nil {
+					return res, e
+				}
+				log("正在启动 Claude Desktop，最多等待 12 秒检测窗口")
+				output, e := compose("exec", "-T", "--user", "cage", "workbench", "bash", "-c", string(script))
+				if e != nil {
+					return res, e
+				}
+				res.Message = desktopStatus(strings.TrimSpace(output))
+			}
 		}
 	} else {
 		if candidate != nil {
@@ -231,7 +266,7 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 			}
 		} else {
 			log("ARM64 使用 Docker 本地构建，下载缓存由 BuildKit 管理，进度见终端")
-			if r.Action == "rebuild" || imageID(ctx, "cagex-workbench:"+version+"-"+p.Mode) == "" {
+			if r.Action == "rebuild" || imageID(ctx, "cagex-workbench:"+imageVersion+"-"+p.Mode) == "" {
 				if _, e := compose("build", "workbench"); e != nil {
 					return res, e
 				}
@@ -261,6 +296,23 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 	res.URL = fmt.Sprintf("http://127.0.0.1:%d/vnc.html?autoconnect=1&resize=remote", p.Port)
 	res.Password = p.Password
 	return res, nil
+}
+
+func desktopStatus(status string) string {
+	switch status {
+	case "opened":
+		return "已检测到 Claude Desktop 窗口。请打开桌面查看，尚未验证登录和联网。"
+	case "missing":
+		return "未完成 · 此实例未安装 Claude Desktop。基础版需先停止实例，选择完整版并保存设置，再重新启动。"
+	case "sandbox":
+		return "未完成 · Claude Desktop 的沙箱启动失败。请检查 Docker 的用户命名空间及安全策略。可在宿主机使用官方桌面版。"
+	case "session":
+		return "未完成 · 无法连接图形会话，请等待桌面加载后重试。"
+	case "exited":
+		return "未完成 · Claude Desktop 已退出，未检测到窗口。可在桌面终端运行 claude-desktop 查看错误。"
+	default:
+		return "未完成 · 暂未检测到 Claude Desktop 窗口，请打开桌面查看或稍后重试。"
+	}
 }
 
 const gatewayImage = "ghcr.io/sagernet/sing-box@sha256:50b11435f399d25940b5e78abd313a0b6b5a53a7e2ad0394180c8bdef1fa742f"

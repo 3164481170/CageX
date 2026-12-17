@@ -257,7 +257,15 @@ func (t *transfers) obtain(ctx context.Context, dir string, list []asset, offlin
 		}
 	}
 	if offline && len(needed) > 0 {
-		return fmt.Errorf("离线文件缺失或损坏：%s。请从原电脑重新复制完整目录", needed[0].Name)
+		var size int64
+		for _, a := range needed {
+			size += a.Size
+		}
+		hint := "请复制完整离线目录，或勾选“允许联网补齐”后再次启动"
+		if !needed[0].image() {
+			hint = "当前实例需要完整版。可勾选“允许联网补齐”后再次启动，或使用完整离线包。仅需基础版可改用新实例名并选择基础版"
+		}
+		return fmt.Errorf("离线文件缺失或损坏：%s 等共 %d 个（约 %.1f MB）。%s", needed[0].Name, len(needed), float64(size)/1e6, hint)
 	}
 	if len(needed) > 0 {
 		t.log("校验缓存后需下载 " + strconv.FormatInt((t.total-t.base+999999)/1000000, 10) + " MB")

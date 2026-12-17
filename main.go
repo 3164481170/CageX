@@ -21,6 +21,17 @@ import (
 //go:embed index.html
 var page []byte
 
+// Check sizes for a quick UI hint. Installation verifies each SHA-256.
+func fullIncluded(dir string) bool {
+	for _, a := range plan("full", false, true) {
+		info, err := os.Stat(payload(dir, a))
+		if err != nil || !info.Mode().IsRegular() || info.Size() != a.Size {
+			return false
+		}
+	}
+	return true
+}
+
 func panel(root, host, key string) http.Handler {
 	var lock sync.Mutex
 	html := page
@@ -28,7 +39,7 @@ func panel(root, host, key string) http.Handler {
 		offline := filepath.Join(filepath.Dir(exe), "offline")
 		if _, err = os.Stat(offline); err == nil {
 			html = bytes.ReplaceAll(page, []byte(`data-local="online"`), []byte(`data-local="offline"`))
-			if _, err = os.Stat(filepath.Join(offline, "full", "desktop.deb")); os.IsNotExist(err) {
+			if !fullIncluded(offline) {
 				html = bytes.ReplaceAll(html, []byte(`<option value="base">`), []byte(`<option value="base" selected>`))
 			}
 		}

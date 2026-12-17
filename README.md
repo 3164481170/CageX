@@ -2,17 +2,31 @@
 
 本机浏览器里的 Linux 工作空间。一个 Go 启动器负责生成配置、校验网络参数、构建镜像和启动桌面。按项目使用不同实例，每个实例有独立的用户卷、桌面端口和网络配置。
 
-**[下载 v0.2.0 预览版](https://github.com/3164481170/CageX/tree/main/packages/v0.2.0)** · [安装与排错](#首次部署) · [安全边界](#安全边界) · [从源码构建](#从源码构建)
+**[下载 v0.2.1 预览版](https://github.com/3164481170/CageX/tree/main/packages/v0.2.1)** · [安装与排错](#首次部署) · [安全边界](#安全边界) · [从源码构建](#从源码构建)
 
 | 系统 | Intel / AMD 64 位 | ARM64 | 解压后运行 |
 |---|---|---|---|
-| Windows | [x64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.0/CageX-0.2.0-windows-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.0/CageX-0.2.0-windows-arm64.zip) | 双击 Start.bat |
-| macOS | [Intel](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.0/CageX-0.2.0-darwin-amd64.zip) | [Apple 芯片](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.0/CageX-0.2.0-darwin-arm64.zip) | 双击 Start.command |
-| Linux | [x64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.0/CageX-0.2.0-linux-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.0/CageX-0.2.0-linux-arm64.zip) | 终端运行 `./CageX` |
+| Windows | [x64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.1/CageX-0.2.1-windows-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.1/CageX-0.2.1-windows-arm64.zip) | 双击 Start.bat |
+| macOS | [Intel](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.1/CageX-0.2.1-darwin-amd64.zip) | [Apple 芯片](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.1/CageX-0.2.1-darwin-arm64.zip) | 双击 Start.command |
+| Linux | [x64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.1/CageX-0.2.1-linux-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.1/CageX-0.2.1-linux-arm64.zip) | 终端运行 `./CageX` |
 
-发布包内嵌部署文件，无需本机安装 Go、Python 或 Git。首次启动需要网络，软件和镜像由本机下载。预览版没有代码签名或 Apple 公证，请先核对 [SHA256SUMS](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.0/SHA256SUMS)。若系统阻止运行，请遵循本机安全策略，或审阅源码后自行编译。
+发布包内嵌部署文件，无需本机安装 Go、Python 或 Git。首次启动需要网络，软件和镜像由本机下载。预览版没有代码签名或 Apple 公证，请先核对 [SHA256SUMS](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.1/SHA256SUMS)。若系统阻止运行，请遵循本机安全策略，或审阅源码后自行编译。
 
-**[Windows x64 基础离线 ZIP](https://github.com/3164481170/CageX/archive/refs/heads/offline-v0.2.0-windows-amd64.zip)** · 含基础桌面与网关，约 455 MB。完整解压后运行 Start.bat，选择基础版和新的实例名。需要预装 Docker，不含 Claude 软件。需要完整版的用户请使用上表的小启动器，可在联网电脑上点击“生成离线包”。
+**[Windows x64 基础离线 ZIP](https://github.com/3164481170/CageX/archive/refs/heads/offline-v0.2.1-windows-amd64.zip)** · 含基础桌面与网关，约 455 MB。完整解压后运行 Start.bat，选择基础版和新的实例名。需要预装 Docker，不含 Claude 软件。需要完整版的用户请使用上表的小启动器，可在联网电脑上点击“生成离线包”。
+
+## 基础离线包提示缺少 runtime.tar
+
+已下载 v0.2.0 的 Windows x64 基础离线包时，请关闭旧启动器，解压新版同平台小包，将其中的 `CageX.exe` 复制到旧包的 `Start.bat` 旁，替换旧文件，保留 `offline` 文件夹。原包的校验清单仅对应旧版文件，请按上方 SHA256SUMS 核对新版 ZIP。
+
+- 希望沿用原来的完整版实例时，启动新版，输入原名称，核对回填的版本和端口，保留已保存的代理，勾选 **允许联网补齐** 后点击启动。程序会把可用的离线文件复制到本机缓存，并下载缺失或损坏的文件。完好的基础包补齐完整版最多再下载约 383 MB。请预留本机缓存空间。
+- 希望纯离线安装时，请准备完整离线目录，或用**新实例名**和空闲端口创建基础版。基础版没有 Claude Desktop 和 Claude Code。
+- v0.2.1 继续使用 0.2.0 的镜像、缓存和组件校验清单。
+
+## Claude Desktop 图形兼容性
+
+**实验性功能。** 看到 Linux 桌面只代表工作空间已打开。完整版安装官方 Linux 版 Claude Desktop 和独立的 Claude Code 命令行。云端 Linux Docker 测试中，Claude Code 可输出版本，Claude Desktop 因创建沙箱命名空间被拒而退出，尚未验证登录。
+
+启动实例后，点击管理页的 **启动并检测 Claude Desktop**，程序会在桌面内以普通用户启动应用，并最多等待 12 秒查找对应进程的窗口。窗口存在不代表登录或联网成功。也可以在 Linux 桌面的终端运行 `claude-desktop` 查看报错。若提示沙箱受阻，可在宿主机使用 [官方桌面版](https://claude.ai/download)。请不要为了启动应用关闭沙箱或给容器特权。
 
 ## 从旧版升级
 
@@ -26,7 +40,7 @@
 4. 首次创建需要填写你有权使用的桌面运行代理。x64 可先点 **检测下载源**，再点 **一键部署 / 启动**。下载有独立的 HTTP 代理选项，桌面 VLESS 链接不会被发送给下载站。下载完毕后请保持终端和页面打开至安装完成。
 5. 就绪后复制桌面密码，点击 **打开桌面**，在 noVNC 提示框输入密码。终端默认位于个人卷中的 ~/Projects。完整版可输入 `claude`，通过应用菜单打开桌面应用，按官方流程登录。账号和订阅自备。
 
-下次只需填原实例名，代理留空后点击启动。**查状态**会显示运行状态，健康时可以取回密码。关闭管理页或启动器不影响容器。停止前请保存编辑中的内容，**停止**会移除实例容器及网络并保留个人卷。**重建镜像**会重新下载软件并重启，请先备份文件。新镜像供同版本同模式实例共用。请勿同时运行多个启动器操作同一实例。
+下次只需填原实例名，代理留空后点击启动。**查状态**会显示运行状态，健康时可以取回密码。关闭管理页或启动器不影响容器。停止前请保存编辑中的内容，**停止**会移除实例容器及网络并保留个人卷。**重建镜像**会复用可用缓存并重启，请先备份文件。新镜像供同版本同模式实例共用。请勿同时运行多个启动器操作同一实例。
 
 ## 下载、续传和离线安装
 
@@ -42,8 +56,8 @@
 
 - 下载代理留空时使用 Go 默认 HTTP 环境变量和本机网络。需要指定代理时填本机 HTTP 或混合端口（例如 7890），也可填私有 IPv4:端口。该项仅用于本次操作。预检读取相关源站的首字节。代理可达不代表桌面网关可用。
 - 进度含已校验的缓存，速度和剩余时间基于当前文件的传输速率估算，不包括解压及安装。若连续 40 秒没有收到数据则中断该次传输，单文件失败后最多重试 3 次。一次任务超时上限 6 小时。暂停后再次点击相同按钮。支持 Range 的服务器可以从断点继续，否则重下当前文件。SHA-256 不符时不会导入。
-- 在联网的 x64 电脑上选择桌面版本，点 **生成离线包**。程序会把启动器、README、许可和已校验的文件写到用户主目录下的 CageX-Offline-0.2.0-base 或 CageX-Offline-0.2.0-full。无需先启动 Docker 或填写桌面代理。导出时会优先复用本机已校验的下载缓存。请仅自用并遵守第三方许可，勿公开分发包含专有软件的完整版。
-- 复制整个目录到同系统同架构的目标机，使用其中的启动器，按导出时的版本安装。离线安装要求 Docker 已就绪，使用默认本地 Docker 构建器。离线文件缺失或损坏时会停止并报告文件名。首次创建仍需配置运行代理，使用在线服务需要联网。
+- 在联网的 x64 电脑上选择桌面版本，点 **生成离线包**。程序会把启动器、README、许可和已校验的文件写到用户主目录下的 CageX-Offline-0.2.1-base 或 CageX-Offline-0.2.1-full。无需先启动 Docker 或填写桌面代理。导出时会优先复用本机已校验的下载缓存。请仅自用并遵守第三方许可，勿公开分发包含专有软件的完整版。
+- 复制整个目录到同系统同架构的目标机，使用其中的启动器，按导出时的版本安装。离线安装要求 Docker 已就绪，使用默认本地 Docker 构建器。默认在离线文件缺失或损坏时停止并报告文件名。勾选允许联网补齐后可下载缺失文件。首次创建仍需配置运行代理，使用在线服务需要联网。
 - x64 版本固定了镜像和组件版本。重建会复用同一清单，更新组件需要新版清单。校验表在 [assets.json](assets.json)。本地应用配置目录的 cache 子目录不含个人卷，清理会使未完成的下载丢失。
 
 ## 网络和存储
