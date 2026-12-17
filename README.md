@@ -2,15 +2,15 @@
 
 本机浏览器里的 Linux 工作空间。一个 Go 启动器负责生成配置、校验网络参数、构建镜像和启动桌面。按项目使用不同实例，每个实例有独立的用户卷、桌面端口和网络配置。
 
-**[下载 v0.1.0 预览版](https://github.com/3164481170/CageX/releases/tag/v0.1.0)** · [安装与排错](#首次部署) · [安全边界](#安全边界) · [从源码构建](#从源码构建)
+**[下载 v0.1.0 预览版](https://github.com/3164481170/CageX/tree/main/packages/v0.1.0)** · [安装与排错](#首次部署) · [安全边界](#安全边界) · [从源码构建](#从源码构建)
 
 | 系统 | Intel / AMD 64 位 | ARM64 | 解压后运行 |
 |---|---|---|---|
-| Windows | [x64](https://github.com/3164481170/CageX/releases/download/v0.1.0/CageX-0.1.0-windows-amd64.zip) | [ARM64](https://github.com/3164481170/CageX/releases/download/v0.1.0/CageX-0.1.0-windows-arm64.zip) | 双击 Start.bat |
-| macOS | [Intel](https://github.com/3164481170/CageX/releases/download/v0.1.0/CageX-0.1.0-darwin-amd64.zip) | [Apple 芯片](https://github.com/3164481170/CageX/releases/download/v0.1.0/CageX-0.1.0-darwin-arm64.zip) | 双击 Start.command |
-| Linux | [x64](https://github.com/3164481170/CageX/releases/download/v0.1.0/CageX-0.1.0-linux-amd64.zip) | [ARM64](https://github.com/3164481170/CageX/releases/download/v0.1.0/CageX-0.1.0-linux-arm64.zip) | 终端运行 `./CageX` |
+| Windows | [x64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.1.0/CageX-0.1.0-windows-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.1.0/CageX-0.1.0-windows-arm64.zip) | 双击 Start.bat |
+| macOS | [Intel](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.1.0/CageX-0.1.0-darwin-amd64.zip) | [Apple 芯片](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.1.0/CageX-0.1.0-darwin-arm64.zip) | 双击 Start.command |
+| Linux | [x64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.1.0/CageX-0.1.0-linux-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.1.0/CageX-0.1.0-linux-arm64.zip) | 终端运行 `./CageX` |
 
-发布包内嵌部署文件，无需本机安装 Go、Python 或 Git。首次启动需要网络，软件和镜像由本机下载。预览版没有代码签名或 Apple 公证，请先核对 [SHA256SUMS](https://github.com/3164481170/CageX/releases/download/v0.1.0/SHA256SUMS)。若系统阻止运行，请遵循本机安全策略，或审阅源码后自行编译。
+发布包内嵌部署文件，无需本机安装 Go、Python 或 Git。首次启动需要网络，软件和镜像由本机下载。预览版没有代码签名或 Apple 公证，请先核对 [SHA256SUMS](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.1.0/SHA256SUMS)。若系统阻止运行，请遵循本机安全策略，或审阅源码后自行编译。
 
 ## 首次部署
 
