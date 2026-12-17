@@ -22,24 +22,25 @@ import (
 //go:embed bundle
 var files embed.FS
 
-const version = "0.2.4"
+const version = "0.2.5"
 
 // The launcher patch reuses the same manifest, cache and Docker tags.
 const imageVersion = "0.2.0"
 
 type profile struct {
-	Port                       int
-	Password, BuildProxy, Mode string
+	Port                                 int
+	Password, BuildProxy, Mode, Timezone string
 }
 type request struct {
-	Action, Name, Proxy, Mode, Download string
-	Repair                              bool
-	Report                              func(progress) `json:"-"`
-	Port                                int
+	Action, Name, Proxy, Mode, Download, Timezone string
+	Repair                                        bool
+	Report                                        func(progress) `json:"-"`
+	Port                                          int
 }
 type result struct {
 	Message       string
 	URL, Password string
+	Timezone      string    `json:",omitempty"`
 	Mode          string    `json:",omitempty"`
 	Port          int       `json:",omitempty"`
 	Progress      *progress `json:",omitempty"`
@@ -92,7 +93,7 @@ func unpack(dir string) error {
 			target = filepath.Join(dir, "security", "desktop.json")
 		}
 		if p == "bundle/stack.yaml" {
-			for token, file := range map[string]string{"@SESSION@": "session", "@DESK@": "desk.py", "@HORIZON@": "horizon.svg"} {
+			for token, file := range map[string]string{"@SESSION@": "session", "@TIMEZONE@": "timezone.py", "@DESK@": "desk.py", "@HORIZON@": "horizon.svg"} {
 				content, err := files.ReadFile("bundle/desktop/" + file)
 				if err != nil {
 					return err
@@ -137,11 +138,11 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 		return res, errors.New("无法读取实例配置，请检查本地文件")
 	}
 	if r.Action == "profile" {
-		// Do not expose passwords, proxy configuration or paths to the form.
+		// Only return public desktop preferences.
 		if fresh {
 			return res, nil
 		}
-		return result{Mode: p.Mode, Port: p.Port}, nil
+		return result{Mode: p.Mode, Port: p.Port, Timezone: p.Timezone}, nil
 	}
 	if fresh {
 		if r.Action != "start" {
@@ -153,10 +154,16 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 		p.Port = r.Port
 		p.Mode = r.Mode
 	}
+	if r.Action == "save" || fresh {
+		p.Timezone = r.Timezone
+	}
+	if !validTimezone(p.Timezone) {
+		return res, errors.New("请选择有效的桌面时区")
+	}
 	if p.Port < 1024 || p.Port > 65535 || (p.Mode != "full" && p.Mode != "base") {
 		return res, errors.New("桌面端口须在 1024–65535，版本请选择 full 或 base")
 	}
-	if r.Action != "start" && r.Action != "stop" && r.Action != "status" && r.Action != "desktop" && r.Action != "rebuild" && r.Action != "save" {
+	if r.Action != "start" && r.Action != "stop" && r.Action != "status" && r.Action != "network" && r.Action != "desktop" && r.Action != "rebuild" && r.Action != "save" {
 		return res, errors.New("未知操作")
 	}
 	var candidate []byte
@@ -169,6 +176,9 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 		p.BuildProxy = b
 	}
 	if !fresh && (r.Action == "start" || r.Action == "rebuild") {
+		if r.Timezone != "" && zoneMode(r.Timezone) != zoneMode(p.Timezone) {
+			return res, errors.New("更改时区请先停止实例，选择时区并点“保存设置”，然后启动")
+		}
 		if r.Mode != p.Mode || r.Port != p.Port {
 			return res, fmt.Errorf("实例 %s 已保存 %s · 端口 %d。请恢复原选择后启动，或先停止实例再点“保存设置”", r.Name, p.Mode, p.Port)
 		}
@@ -190,7 +200,7 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 	if fast {
 		gw = localGateway
 	}
-	env := append(os.Environ(), "CX_GATEWAY="+gw, fmt.Sprintf("CX_PORT=%d", p.Port), "CX_MODE="+p.Mode, "CX_TAG="+imageVersion+"-"+p.Mode, "CX_PASSWORD="+p.Password, "CX_BUILD_PROXY="+p.BuildProxy, "COMPOSE_DISABLE_ENV_FILE=1")
+	env := append(os.Environ(), "CX_GATEWAY="+gw, fmt.Sprintf("CX_PORT=%d", p.Port), "CX_MODE="+p.Mode, "CX_TIMEZONE="+zoneMode(p.Timezone), "CX_TAG="+imageVersion+"-"+p.Mode, "CX_PASSWORD="+p.Password, "CX_BUILD_PROXY="+p.BuildProxy, "COMPOSE_DISABLE_ENV_FILE=1")
 	compose := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "docker", append([]string{"compose", "-p", "cagex-" + r.Name, "-f", "stack.yaml"}, args...)...)
 		cmd.Env = env
@@ -220,7 +230,7 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 		_, e := compose("down", "--timeout", "15")
 		return result{Message: "已停止并保留个人卷"}, e
 	}
-	if r.Action == "status" || r.Action == "desktop" {
+	if r.Action == "status" || r.Action == "desktop" || r.Action == "network" {
 		status, e := compose("ps", "--format", "{{.Service}}  {{.State}}  {{.Health}}")
 		if e != nil {
 			return res, e
@@ -230,7 +240,7 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 			res.Message = "已停止"
 		}
 		if strings.Count(status, "running  healthy") < 2 {
-			if r.Action == "desktop" {
+			if r.Action != "status" {
 				return res, errors.New("请先启动工作空间并等待桌面就绪")
 			}
 			return res, nil
@@ -329,6 +339,12 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 		res.Message = "桌面已就绪"
 	}
 	if r.Action != "desktop" {
+		value, _ := compose("exec", "-T", "--user", "cage", "workbench", "head", "-c", "82", "/tmp/cagex-zone")
+		log(zoneMessage(strings.TrimSpace(value), p.Timezone))
+		if r.Action == "network" {
+			res.Message = diagnose(ctx, dir, gw, compose, log)
+			return res, nil
+		}
 		probe, e := files.ReadFile("bundle/check-dns.py")
 		if e != nil {
 			return res, e

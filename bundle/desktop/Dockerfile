@@ -2,7 +2,7 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 LABEL org.opencontainers.image.source="https://github.com/3164481170/CageX"
 ENV LANG=C.UTF-8 DISPLAY=:1 HOME=/home/cage
 COPY --chmod=755 session /usr/local/bin/session
-COPY --chmod=644 desk.py horizon.svg /usr/local/bin/
+COPY --chmod=644 desk.py timezone.py horizon.svg /usr/local/bin/
 ARG CX_MODE=full
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     set -eu; rm -f /etc/apt/apt.conf.d/docker-clean; \
     printf 'Acquire::Retries "4";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/90cagex; export DEBIAN_FRONTEND=noninteractive; \
     apt-get -o Acquire::Retries=3 update; \
-    apt-get install -y --no-install-recommends ca-certificates curl git openssh-client \
+    apt-get install -y --no-install-recommends ca-certificates tzdata curl git openssh-client \
       tigervnc-standalone-server tigervnc-tools xauth x11-utils x11-xserver-utils \
       novnc websockify dbus-x11 openbox lxpanel pcmanfm xterm fonts-noto-cjk \
       chromium chromium-sandbox; \

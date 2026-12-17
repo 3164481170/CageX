@@ -27,14 +27,14 @@ progress{margin:14px 0 6px;width:100%;height:11px;accent-color:#92f0c8}
 #log{max-height:340px;overflow-y:auto;font-size:13px}
 #pause{width:auto;color:#92f0c8;background:#ffffff14;margin:10px 0;font-size:12px;padding:6px 12px}
 @media(max-width:460px){article,aside{padding:16px}.line{gap:6px}#downloadView .line{flex-wrap:wrap}}
-#desktop{margin:10px 0 5px;background:#e4f5ec}#media{border-radius:12px;background:#edf6f5;padding:14px;margin:0 0 16px;font-size:13px}
+#network,#desktop{margin:10px 0 5px;background:#e4f5ec}#media{border-radius:12px;background:#edf6f5;padding:14px;margin:0 0 16px;font-size:13px}
 #media label{display:flex;align-items:center;gap:8px;margin:10px 0 0}
 #repair{width:16px;height:16px;margin:0;accent-color:#136c5e}
 #saved{display:block;margin:0 0 12px;color:#146356}
 #saved:empty{display:none}
 </style>
 <main data-local="online">
-<header><strong><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#102f38"/><path d="M26 10H14L8 20l6 10h12M19 14l11 12m0-12L19 26" stroke="#92f0c8" stroke-width="3" fill="none"/></svg>CageX</strong><small>仅限本机 · v0.2.4</small></header>
+<header><strong><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#102f38"/><path d="M26 10H14L8 20l6 10h12M19 14l11 12m0-12L19 26" stroke="#92f0c8" stroke-width="3" fill="none"/></svg>CageX</strong><small>仅限本机 · v0.2.5</small></header>
 <h1>启动你的工作空间</h1>
 <p>先启动 Docker。x64 预构建桌面支持断点续传。已准备好离线包时，直接从离线目录启动。</p>
 <section>
@@ -45,6 +45,17 @@ progress{margin:14px 0 6px;width:100%;height:11px;accent-color:#92f0c8}
 <label>本机端口<input id="port" value="6080" type="number" min="1024" max="65535"></label>
 </div>
 <label>桌面版本<select id="mode"><option value="full">完整版 · Claude Desktop（实验性）+ Claude Code</option><option value="base">基础版 · Chromium + 终端</option></select></label>
+<label>桌面时区<select id="timezone">
+<option value="UTC">UTC（默认）</option>
+<option value="auto">自动跟随代理出口</option>
+<option value="Asia/Tokyo">东京 · Asia/Tokyo</option>
+<option value="Asia/Singapore">新加坡 · Asia/Singapore</option>
+<option value="Asia/Shanghai">上海 · Asia/Shanghai</option>
+<option value="America/Los_Angeles">洛杉矶 · America/Los_Angeles</option>
+<option value="America/New_York">纽约 · America/New_York</option>
+<option value="Europe/London">伦敦 · Europe/London</option>
+</select></label>
+<small id="zoneHelp" hidden>启动桌面时通过代理向 ipinfo.io 查询出口时区，查询失败时使用 UTC。切换出口后请停止再启动。</small>
 <small id="saved"></small>
 <div id="media" hidden>
 <div id="notice" aria-live="polite"></div>
@@ -56,6 +67,8 @@ progress{margin:14px 0 6px;width:100%;height:11px;accent-color:#92f0c8}
 <small>下载独立于桌面代理。首次创建后，端口、版本与网络配置随实例保存。修改已有配置时请先停止，核对版本和端口后再保存。</small>
 <button id="start" data-action="start">一键部署 / 启动　→</button>
 <div class="line"><button data-action="status">查状态</button><button data-action="stop">停止</button><button data-action="save">保存设置</button><button data-action="rebuild">重建镜像</button></div>
+<button id="network" data-action="network">检测 Claude API 连通性</button>
+<small>在运行中的实例中对比原节点、桌面和浏览器。无需登录，不使用 API 密钥。</small>
 <button id="desktop" data-action="desktop">启动并检测 Claude Desktop</button>
 <small>仅限运行中的完整版。检测窗口和渲染进程，登录状态请在桌面中确认。</small>
 </article>
@@ -94,7 +107,8 @@ const defaultMode=el('mode').value
 let saved=null,lookup=0
 function refresh(){
  const full=el('mode').value==='full'
- const mismatch=saved&&(saved.Mode!==el('mode').value||saved.Port!==Number(el('port').value))
+ el('zoneHelp').hidden=el('timezone').value!=='auto'
+ const mismatch=saved&&((saved.Timezone||'UTC')!==el('timezone').value||saved.Mode!==el('mode').value||saved.Port!==Number(el('port').value))
  el('saved').textContent=saved?'已保存 · '+(saved.Mode==='full'?'完整版':'基础版')+' · 端口 '+saved.Port+(mismatch?'。要修改请先停止实例，再点“保存设置”。':''):''
  if(!local)return
  el('media').hidden=false
@@ -117,9 +131,11 @@ async function loadProfile(){
   if(id!==lookup||name!==el('name').value.trim())return
   if(data.Mode){
    saved=data
+   el('timezone').value=data.Timezone||'UTC'
    el('mode').value=data.Mode
    el('port').value=data.Port
   }else if(!data.Message){
+   el('timezone').value='UTC'
    el('mode').value=defaultMode
    el('port').value=6080
   }
@@ -127,7 +143,7 @@ async function loadProfile(){
  }catch{}
 }
 el('name').oninput=()=>{clearResult();loadProfile()}
-el('mode').onchange=el('port').oninput=()=>{lookup++;refresh()}
+el('timezone').onchange=el('mode').onchange=el('port').oninput=()=>{lookup++;refresh()}
 el('repair').onchange=refresh
 if(local)el('log').textContent='已识别离线目录。已有实例会自动显示保存的版本与端口，桌面运行代理留空可沿用原配置。'
 loadProfile()
@@ -157,13 +173,13 @@ async function run(action){
  const controller=new AbortController()
  el('pause').onclick=()=>controller.abort()
  el('downloadView').hidden=true
- if(action==='save'&&!confirm('保存当前端口和版本？代理留空时保留原值。'))return
+ if(action==='save'&&!confirm('保存当前端口、版本和时区？代理留空时保留原值。'))return
  if(action==='rebuild'&&!confirm('重建会复用已校验缓存并重启桌面，未保存的内容将丢失。继续吗？'))return
  if(action==='stop'&&!confirm('请先保存工作。确定停止此实例吗？'))return
  clearResult();el('log').textContent='';el('state').textContent='进行中';el('copy').textContent='复制'
  const controls=document.querySelectorAll('button,input,select')
  controls.forEach(c=>c.disabled=true)
- const body=JSON.stringify({action,repair:local&&el('repair').checked,download:el('download').value.trim(),name:el('name').value.trim(),port:Number(el('port').value),mode:el('mode').value,proxy:['start','save'].includes(action)?el('proxy').value:''})
+ const body=JSON.stringify({action,repair:local&&el('repair').checked,download:el('download').value.trim(),name:el('name').value.trim(),port:Number(el('port').value),mode:el('mode').value,timezone:el('timezone').value,proxy:['start','save'].includes(action)?el('proxy').value:''})
  if(['start','save'].includes(action))el('proxy').value=''
  try{
  const res=await fetch('/manage',{signal:controller.signal,method:'POST',headers,body})

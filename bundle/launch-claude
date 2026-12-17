@@ -8,7 +8,7 @@ for file in /proc/[0-9]*/comm; do
     if [[ $(cat "$file" 2>/dev/null) == openbox ]]; then
         while IFS= read -r -d '' field; do
             case "$field" in
-                XAUTHORITY=*|XDG_RUNTIME_DIR=*|DBUS_SESSION_BUS_ADDRESS=*) export "$field" ;;
+                TZ=*|XAUTHORITY=*|XDG_RUNTIME_DIR=*|DBUS_SESSION_BUS_ADDRESS=*) export "$field" ;;
             esac
         done < "${file%/*}/environ"
         break

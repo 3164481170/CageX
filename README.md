@@ -2,28 +2,45 @@
 
 本机浏览器里的 Linux 工作空间。一个 Go 启动器负责生成配置、校验网络参数、构建镜像和启动桌面。按项目使用不同实例，每个实例有独立的用户卷、桌面端口和网络配置。
 
-**[下载 v0.2.4 预览版](https://github.com/3164481170/CageX/tree/main/packages/v0.2.4)** · [安装与排错](#首次部署) · [安全边界](#安全边界) · [从源码构建](#从源码构建)
+**[下载 v0.2.5 预览版](https://github.com/3164481170/CageX/tree/main/packages/v0.2.5)** · [安装与排错](#首次部署) · [安全边界](#安全边界) · [从源码构建](#从源码构建)
 
 | 系统 | Intel / AMD 64 位 | ARM64 | 解压后运行 |
 |---|---|---|---|
-| Windows | [x64](https://github.com/3164481170/CageX/archive/refs/heads/launcher-v0.2.4-windows-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.4/CageX-0.2.4-windows-arm64.zip) | 双击 Start.bat |
-| macOS | [Intel](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.4/CageX-0.2.4-darwin-amd64.zip) | [Apple 芯片](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.4/CageX-0.2.4-darwin-arm64.zip) | 双击 Start.command |
-| Linux | [x64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.4/CageX-0.2.4-linux-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.4/CageX-0.2.4-linux-arm64.zip) | 终端运行 `./CageX` |
+| Windows | [x64](https://github.com/3164481170/CageX/archive/refs/heads/launcher-v0.2.5-windows-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.5/CageX-0.2.5-windows-arm64.zip) | 双击 Start.bat |
+| macOS | [Intel](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.5/CageX-0.2.5-darwin-amd64.zip) | [Apple 芯片](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.5/CageX-0.2.5-darwin-arm64.zip) | 双击 Start.command |
+| Linux | [x64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.5/CageX-0.2.5-linux-amd64.zip) | [ARM64](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.5/CageX-0.2.5-linux-arm64.zip) | 终端运行 `./CageX` |
 
-发布包内嵌部署文件，无需本机安装 Go、Python 或 Git。首次启动需要网络，软件和镜像由本机下载。预览版没有代码签名或 Apple 公证，Windows x64 的 GitHub 分支压缩包请核对包内的文件校验清单。其他平台及 packages 目录中的 ZIP 请核对 [SHA256SUMS](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.4/SHA256SUMS)。若系统阻止运行，请遵循本机安全策略，或审阅源码后自行编译。
+发布包内嵌部署文件，无需本机安装 Go、Python 或 Git。首次启动需要网络，软件和镜像由本机下载。预览版没有代码签名或 Apple 公证，Windows x64 的 GitHub 分支压缩包请核对包内的文件校验清单。其他平台及 packages 目录中的 ZIP 请核对 [SHA256SUMS](https://raw.githubusercontent.com/3164481170/CageX/main/packages/v0.2.5/SHA256SUMS)。若系统阻止运行，请遵循本机安全策略，或审阅源码后自行编译。
 
-**[Windows x64 基础离线 ZIP](https://github.com/3164481170/CageX/archive/refs/heads/offline-v0.2.4-windows-amd64.zip)** · 含基础桌面与网关，约 455 MB。完整解压后运行 Start.bat，选择基础版和新的实例名。需要预装 Docker，不含 Claude 软件。需要完整版的用户请使用上表的小启动器，可在联网电脑上点击“生成离线包”。
+**[Windows x64 基础离线 ZIP](https://github.com/3164481170/CageX/archive/refs/heads/offline-v0.2.5-windows-amd64.zip)** · 含基础桌面与网关，约 455 MB。完整解压后运行 Start.bat，选择基础版和新的实例名。需要预装 Docker，不含 Claude 软件。需要完整版的用户请使用上表的小启动器，可在联网电脑上点击“生成离线包”。
+
+## v0.2.5 出口时区和 Claude API 诊断
+
+**已有 Windows x64 工作空间**请保存工作，在旧管理页点 **停止**，退出旧启动器。解压 [Windows x64 更新包](https://github.com/3164481170/CageX/archive/refs/heads/launcher-v0.2.5-windows-amd64.zip)，只替换原来 `Start.bat` 旁的 `CageX.exe`。保留原来的 `offline` 文件夹、个人卷和镜像。
+
+1. 双击原来的 `Start.bat`，确认版本为 **v0.2.5**。填原实例名，核对回填的端口和版本，桌面代理留空以沿用已保存的节点。
+2. 在 **桌面时区** 选择 **自动跟随代理出口**，点击 **保存设置**，再点 **一键部署 / 启动**。新实例可直接选时区后启动。无需重建已有镜像。
+3. 看运行记录中的桌面时区。需要排查网络时，点 **检测 Claude API 连通性**，等最后一行结论出现。也可在桌面浏览器里重新打开 [ISPing](https://isping.me/claude) 对比。
+
+### 时区设置
+
+默认保持 UTC。选择自动模式后，桌面每次启动时通过已配置的网络向 `https://ipinfo.io/timezone` 查询一次。该服务会看到出口 IP。CageX 用系统时区库验证返回值，查询失败时提示并使用 UTC，不会阻止桌面启动。运行中换出口需要停止再启动。也可以固定选择东京等时区，不发定位请求。设置只影响桌面会话和从中打开的应用，不改宿主机时钟。
+
+### 如何看检测结果
+
+检测只在点击时运行。它用同一个已保存的代理分别测试独立网关和桌面，向 `https://api.anthropic.com/v1/models` 发送不带 API 密钥的请求。桌面未收到响应时还会用 IPv4 重试，并用 `https://example.com/` 对照。最后启动临时 Chromium，按 ISPing 的目标顺序跨站请求 API 图标和首页，每次最多 6 秒。临时浏览器使用独立配置，页面来源、扩展和缓存可能与原浏览器不同。
+
+| 检测结果 | 含义 |
+|---|---|
+| 独立节点收到鉴权提示，桌面连接失败 | 优先检查桌面 DNS、转发路径或 TLS。两次请求的客户端和域名解析路径有区别。 |
+| 桌面 API 返回 401 | 未带密钥时的预期响应，表明 API 已应答。不能据此确认账号可用。 |
+| 桌面返回 401，浏览器探测失败 | 检查浏览器跨站限制、图标或首页响应以及超时。 |
+| 仅 IPv4 重试成功 | 复测以区分双栈路径问题和偶发超时。 |
+| 普通 HTTPS 和 API 都失败 | 先看运行记录中的失败阶段，再检查 Docker 网络、节点及 DNS。 |
 
 ## v0.2.4 桌面 DNS 修复
 
 旧版桌面可能通过 Docker 内置 DNS 解析域名，即使网页访问走代理，域名查询仍可能交给宿主机。新版把桌面系统的 DNS 查询交给同一实例内的网关，由网关通过已配置的代理访问加密 DNS 服务。启动器会自动升级旧版生成的标准配置，保留节点参数。手动改过的网关配置不会自动覆盖。
-
-### Windows x64 从 v0.2.0 至 v0.2.3 升级
-
-1. 保存工作，在旧管理页点 **停止**，等实例停止后关闭旧启动器。
-2. 解压 [Windows x64 更新包](https://github.com/3164481170/CageX/archive/refs/heads/launcher-v0.2.4-windows-amd64.zip)，用其中的 `CageX.exe` 替换原来 `Start.bat` 旁的同名文件，保留 `offline` 文件夹。
-3. 双击原来的 `Start.bat`，确认管理页版本为 **v0.2.4**。填原实例名，桌面代理留空以沿用已保存的设置，点 **一键部署 / 启动**。无需重建已有镜像。
-4. 点 **查状态**，确认运行记录显示 **桌面 DNS 自检通过**。在 CageX 桌面内打开新的浏览器窗口，重新运行 [IPPure 检测](https://ippure.com/claude)，对比 DNS 结果。
 
 自检使用本地测试域名，验证网关能回答 A 和 AAAA 查询。它无法证明外部网络可用，也不能保证检测网站显示某个地区。使用域名作为代理服务器地址时，网关可能先用本机 DNS 查找该服务器。应用自带的加密 DNS、浏览器扩展和宿主机下载也不在自检范围内。
 
@@ -52,13 +69,13 @@
 
 ## 基础离线包提示缺少 runtime.tar
 
-Windows x64 可下载 [运行库及补齐工具](https://github.com/3164481170/CageX/archive/refs/heads/addon-v0.2.1-windows-amd64.zip)。适用于 v0.2.1 至 v0.2.4。
+Windows x64 可下载 [运行库及补齐工具](https://github.com/3164481170/CageX/archive/refs/heads/addon-v0.2.1-windows-amd64.zip)。适用于 v0.2.1 至 v0.2.5。
 
 已下载 v0.2.0 的 Windows x64 基础离线包时，请关闭旧启动器，解压新版同平台小包，将其中的 `CageX.exe` 复制到旧包的 `Start.bat` 旁，替换旧文件，保留 `offline` 文件夹。原包的校验清单仅对应旧版文件，请按上方 SHA256SUMS 核对新版 ZIP。
 
 - 希望沿用原来的完整版实例时，启动新版，输入原名称，核对回填的版本和端口，保留已保存的代理，勾选 **允许联网补齐** 后点击启动。程序会把可用的离线文件复制到本机缓存，并下载缺失或损坏的文件。完好的基础包补齐完整版最多再下载约 383 MB。请预留本机缓存空间。
 - 希望纯离线安装时，请准备完整离线目录，或用**新实例名**和空闲端口创建基础版。基础版没有 Claude Desktop 和 Claude Code。
-- v0.2.4 继续使用 0.2.0 的镜像、缓存和组件校验清单。
+- v0.2.5 继续使用 0.2.0 的镜像、缓存和组件校验清单。
 
 ## Claude Desktop 图形兼容性
 
@@ -96,7 +113,7 @@ Windows x64 可下载 [运行库及补齐工具](https://github.com/3164481170/C
 
 - 下载代理留空时使用 Go 默认 HTTP 环境变量和本机网络。需要指定代理时填本机 HTTP 或混合端口（例如 7890），也可填私有 IPv4:端口。该项仅用于本次操作。预检读取相关源站的首字节。代理可达不代表桌面网关可用。
 - 进度含已校验的缓存，速度和剩余时间基于当前文件的传输速率估算，不包括解压及安装。若连续 40 秒没有收到数据则中断该次传输，单文件失败后最多重试 3 次。一次任务超时上限 6 小时。暂停后再次点击相同按钮。支持 Range 的服务器可以从断点继续，否则重下当前文件。SHA-256 不符时不会导入。
-- 在联网的 x64 电脑上选择桌面版本，点 **生成离线包**。程序会把启动器、README、许可和已校验的文件写到用户主目录下的 CageX-Offline-0.2.4-base 或 CageX-Offline-0.2.4-full。无需先启动 Docker 或填写桌面代理。导出时会优先复用本机已校验的下载缓存。请仅自用并遵守第三方许可，勿公开分发包含专有软件的完整版。
+- 在联网的 x64 电脑上选择桌面版本，点 **生成离线包**。程序会把启动器、README、许可和已校验的文件写到用户主目录下的 CageX-Offline-0.2.5-base 或 CageX-Offline-0.2.5-full。无需先启动 Docker 或填写桌面代理。导出时会优先复用本机已校验的下载缓存。请仅自用并遵守第三方许可，勿公开分发包含专有软件的完整版。
 - 复制整个目录到同系统同架构的目标机，使用其中的启动器，按导出时的版本安装。离线安装要求 Docker 已就绪，使用默认本地 Docker 构建器。默认在离线文件缺失或损坏时停止并报告文件名。勾选允许联网补齐后可下载缺失文件。首次创建仍需配置运行代理，使用在线服务需要联网。
 - x64 版本固定了镜像和组件版本。重建会复用同一清单，更新组件需要新版清单。校验表在 [assets.json](assets.json)。本地应用配置目录的 cache 子目录不含个人卷，清理会使未完成的下载丢失。
 
@@ -116,7 +133,7 @@ sing-box 网关和桌面共享网络命名空间。网关拥有 NET_ADMIN 和 TU
 - 本地 state.json 含桌面密码，gateway.json 可能包含节点凭据，均为明文。Unix 下使用私有目录和 0600 文件权限。拥有本机账户或 Docker 管理权限的人可以读取凭据。建议使用磁盘加密。
 - 不挂载宿主机目录、SSH 私钥或 Docker 套接字，不自动授予宿主机命令执行权限。暂未提供 HostRun、自动备份回滚或旧环境迁移。请自行备份重要数据。
 - 遵守服务提供方的地区、账号及网络使用规则。项目不承诺账号安全、可用性或风控结果。未实现设备指纹伪造。
-- 容器有独立用户空间，但不适合运行不可信程序。v0.2.4 仅为 workbench 使用基于 Moby 的 seccomp 配置，增加 4 条精确的命名空间参数规则，同时设置 no-new-privileges，保留 Chromium 和 Electron 沙箱。规则对该桌面内所有进程生效，会增加可访问的内核功能。请保持系统更新。若组织要求使用指定策略，请先与管理员确认。网关规则不变，请勿添加特权或关闭沙箱。
+- 容器有独立用户空间，但不适合运行不可信程序。v0.2.5 仅为 workbench 使用基于 Moby 的 seccomp 配置，增加 4 条精确的命名空间参数规则，同时设置 no-new-privileges，保留 Chromium 和 Electron 沙箱。规则对该桌面内所有进程生效，会增加可访问的内核功能。请保持系统更新。若组织要求使用指定策略，请先与管理员确认。网关规则不变，请勿添加特权或关闭沙箱。
 
 ## 故障排查
 

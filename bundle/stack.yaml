@@ -26,6 +26,7 @@ services:
         umask 077
         cd "$$(mktemp -d)"
         echo "@SESSION@" | base64 -d > session
+        echo "@TIMEZONE@" | base64 -d > timezone.py
         echo "@DESK@" | base64 -d > desk.py
         echo "@HORIZON@" | base64 -d > horizon.svg
         exec bash ./session
@@ -45,6 +46,7 @@ services:
         condition: service_healthy
         restart: true
     environment:
+      CX_TIMEZONE: ${CX_TIMEZONE:-UTC}
       CX_PASSWORD: ${CX_PASSWORD:?}
     volumes:
       - "home:/home/cage"

@@ -9,6 +9,13 @@ touch "$XAUTHORITY"
 xauth add "$DISPLAY" . "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 printf '%s\n' "${CX_PASSWORD:?}" | tigervncpasswd -f > "$XDG_RUNTIME_DIR/vnc"
 unset CX_PASSWORD
+if TZ=$(python3 -I "$CX_DESK_DIR/timezone.py" "${CX_TIMEZONE:-UTC}"); then
+  printf '%s\n' "$TZ" > /tmp/cagex-zone
+else
+  TZ=UTC
+  printf 'fallback\n' > /tmp/cagex-zone
+fi
+export TZ
 Xtigervnc :1 -auth "$XAUTHORITY" -nolisten tcp -localhost yes -SecurityTypes VncAuth \
   -PasswordFile "$XDG_RUNTIME_DIR/vnc" -geometry 1600x960 -depth 24 -AlwaysShared &
 for n in {1..80}; do xdpyinfo >/dev/null 2>&1 && break; sleep 0.15; done

@@ -74,7 +74,7 @@ func TestDocker(t *testing.T) {
 		t.Skip("opt in with CX_DOCKER=1")
 	}
 	root := t.TempDir()
-	req := request{Name: "test-" + strings.ToLower(strings.ReplaceAll(token(6), "_", "x")), Port: 39842, Action: "start", Mode: "base", Proxy: "17890"}
+	req := request{Name: "test-" + strings.ToLower(strings.ReplaceAll(token(6), "_", "x")), Port: 39842, Action: "start", Mode: "base", Proxy: "17890", Timezone: "Asia/Tokyo"}
 	call := func(action string) (result, error) {
 		req.Action = action
 		return execute(context.Background(), root, req, func(s string) { t.Log(s) })
@@ -105,15 +105,25 @@ func TestDocker(t *testing.T) {
 	}
 	// Require an actual JS-rendered result, not just a browser process.
 	cmd = exec.Command("docker", "exec", strings.TrimSpace(string(id)), "bash", "-ec", `
+    test "$(cat /tmp/cagex-zone)" = Asia/Tokyo
+    export TZ=$(tr '\0' '\n' <"/proc/$(for c in /proc/[0-9]*/comm; do if [[ $(cat "$c") == openbox ]]; then basename "$(dirname "$c")"; break; fi; done)/environ" | sed -n 's/^TZ=//p')
+    test "$TZ" = Asia/Tokyo
     grep -Eq '^NoNewPrivs:[[:space:]]+1$' /proc/self/status
     grep -Eq '^Seccomp:[[:space:]]+2$' /proc/self/status
     unshare -U true
     if unshare -m true 2>/dev/null; then exit 1; fi
-    timeout 25 chromium --headless --disable-background-networking --no-first-run --user-data-dir="$(mktemp -d)" --dump-dom 'data:text/html,%3Cscript%3Edocument.title%3D6*7%3C/script%3E' 2>/tmp/browser-check.log | grep -Fq '<title>42</title>'`)
+    timeout 25 chromium --headless --disable-background-networking --no-first-run --user-data-dir="$(mktemp -d)" --dump-dom 'data:text/html,%3Cscript%3Edocument.title%3DIntl.DateTimeFormat().resolvedOptions().timeZone%3C/script%3E' 2>/tmp/browser-check.log | grep -Fq '<title>Asia/Tokyo</title>'`)
 	if out, e := cmd.CombinedOutput(); e != nil {
 		t.Fatalf("Chromium sandbox smoke test: %s %v", out, e)
 	}
 	req.Proxy = ""
+	if os.Getenv("CX_DIAGNOSTICS") == "1" {
+		result, e := call("network")
+		if e != nil || result.Message == "" {
+			t.Fatal("diagnostic failed", e)
+		}
+		t.Log(result.Message)
+	}
 	s, err := call("status")
 	if err != nil || first.Password != s.Password || first.URL != s.URL {
 		t.Fatal(s.Message, err)
@@ -137,7 +147,7 @@ func TestDesktopBundle(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	for _, f := range []string{"session", "desk.py", "horizon.svg"} {
+	for _, f := range []string{"session", "desk.py", "horizon.svg", "timezone.py"} {
 		data, err := os.ReadFile(dir + "/desktop/" + f)
 		if err != nil || len(data) == 0 || !strings.Contains(string(raw), base64.StdEncoding.EncodeToString(data)) {
 			t.Fatalf("desktop entrypoint missing %s", f)
