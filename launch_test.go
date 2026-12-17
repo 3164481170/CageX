@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -86,6 +88,21 @@ func TestDocker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// noVNC responds before the X desktop is necessarily usable.
+	id, err := exec.Command("docker", "ps", "-q", "--filter", "label=com.docker.compose.project=cagex-"+req.Name, "--filter", "label=com.docker.compose.service=workbench").Output()
+	if err != nil || strings.TrimSpace(string(id)) == "" {
+		t.Fatal("workbench not running", err)
+	}
+	cmd := exec.Command("docker", "exec", strings.TrimSpace(string(id)), "bash", "-ec", `
+    export XAUTHORITY=$(ls -t /tmp/*/Xauthority |head -1)
+    for n in {1..20}; do
+      if xwininfo -root -tree | grep -q '"CageX Desktop"'; then exit 0; fi
+      sleep .5
+    done
+    exit 1`)
+	if out, e := cmd.CombinedOutput(); e != nil {
+		t.Fatalf("desktop shortcuts did not start: %s %v", out, e)
+	}
 	req.Proxy = ""
 	s, err := call("status")
 	if err != nil || first.Password != s.Password || first.URL != s.URL {
@@ -98,5 +115,25 @@ func TestDocker(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		t.Fatal(resp.StatusCode)
+	}
+}
+
+func TestDesktopBundle(t *testing.T) {
+	dir := t.TempDir()
+	if err := unpack(dir); err != nil {
+		t.Fatal(err)
+	}
+	raw, e := os.ReadFile(dir + "/stack.yaml")
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, f := range []string{"session", "desk.py", "horizon.svg"} {
+		data, err := os.ReadFile(dir + "/desktop/" + f)
+		if err != nil || len(data) == 0 || !strings.Contains(string(raw), base64.StdEncoding.EncodeToString(data)) {
+			t.Fatalf("desktop entrypoint missing %s", f)
+		}
+	}
+	if len(raw) > 100000 {
+		t.Fatal("entrypoint approaching Linux argument limit")
 	}
 }

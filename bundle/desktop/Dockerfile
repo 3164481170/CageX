@@ -2,6 +2,7 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 LABEL org.opencontainers.image.source="https://github.com/3164481170/CageX"
 ENV LANG=C.UTF-8 DISPLAY=:1 HOME=/home/cage
 COPY --chmod=755 session /usr/local/bin/session
+COPY --chmod=644 desk.py horizon.svg /usr/local/bin/
 ARG CX_MODE=full
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \

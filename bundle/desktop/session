@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+export CX_DESK_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd /home/cage
 umask 077
 export XDG_RUNTIME_DIR="$(mktemp -d)"
@@ -16,7 +17,11 @@ dbus-run-session -- bash -c '
   openbox &
   xsetroot -solid "#132c36"
   lxpanel &
-  xterm -fa "monospace" -fs 13 -bg "#0b1822" -fg "#dcfce7" -T "CageX  /  Projects" -e bash -c "cd ~/Projects; echo CageX; command -v claude && echo Type: claude; exec bash" &
+  # Restart the desktop independently of any open application windows.
+  while true; do
+    python3 "$CX_DESK_DIR/desk.py"
+    sleep 3
+  done &
   wait
 ' &
 websockify --web=/usr/share/novnc 6080 127.0.0.1:5901 &

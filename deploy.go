@@ -22,7 +22,7 @@ import (
 //go:embed bundle
 var files embed.FS
 
-const version = "0.2.1"
+const version = "0.2.2"
 
 // The launcher patch reuses the same manifest, cache and Docker tags.
 const imageVersion = "0.2.0"
@@ -83,6 +83,18 @@ func unpack(dir string) error {
 		data, e := files.ReadFile(p)
 		if e != nil {
 			return e
+		}
+		if p == "bundle/stack.yaml" {
+			for token, file := range map[string]string{"@SESSION@": "session", "@DESK@": "desk.py", "@HORIZON@": "horizon.svg"} {
+				content, err := files.ReadFile("bundle/desktop/" + file)
+				if err != nil {
+					return err
+				}
+				if bytes.Count(data, []byte(token)) != 1 {
+					return fmt.Errorf("桌面模板缺少 %s", file)
+				}
+				data = bytes.Replace(data, []byte(token), []byte(base64.StdEncoding.EncodeToString(content)), 1)
+			}
 		}
 		return write(target, data)
 	})

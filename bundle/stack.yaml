@@ -15,6 +15,18 @@ services:
     restart: unless-stopped
   workbench:
     image: cagex-workbench:${CX_TAG:?}
+    # Drop the launcher's files into a private container directory. This also
+    # upgrades an existing desktop without rebuilding or mounting host paths.
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        umask 077
+        cd "$$(mktemp -d)"
+        echo "@SESSION@" | base64 -d > session
+        echo "@DESK@" | base64 -d > desk.py
+        echo "@HORIZON@" | base64 -d > horizon.svg
+        exec bash ./session
     build:
       context: ./desktop
       extra_hosts: ["host.docker.internal:host-gateway"]
