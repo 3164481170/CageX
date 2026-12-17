@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -71,12 +72,44 @@ func proxy(input string) (object, string, error) {
 
 // Compose publishes the desktop on loopback. The upstream client owns its own route.
 func gateway(out object) []byte {
+	return encodeGateway(out, true)
+}
+
+// Recognise the exact config emitted by previous launchers. Do not infer
+// proxy credentials from arbitrary config or overwrite hand-written rules.
+func migratedGateway(raw []byte) ([]byte, bool) {
+	var saved struct{ Outbounds []object }
+	if json.Unmarshal(raw, &saved) != nil || len(saved.Outbounds) != 1 {
+		return raw, false
+	}
+	out := saved.Outbounds[0]
+	if out["tag"] != "relay" || (out["type"] != "socks" && out["type"] != "vless") || !bytes.Equal(bytes.TrimSpace(raw), encodeGateway(out, false)) {
+		return raw, false
+	}
+	return gateway(out), true
+}
+
+func encodeGateway(out object, desktopDNS bool) []byte {
 	cfg := object{
 		"log":       object{"level": "error"},
 		"dns":       object{"servers": []object{{"tag": "bootstrap", "type": "local"}, {"tag": "resolver", "type": "https", "server": "1.1.1.1", "detour": "relay"}}, "final": "resolver"},
 		"inbounds":  []object{{"type": "tun", "interface_name": "cx0", "address": []string{"10.242.1.1/30", "fd84:2cf2:11::1/126"}, "auto_route": true, "strict_route": true, "stack": "gvisor"}},
 		"route":     object{"default_domain_resolver": "bootstrap", "auto_detect_interface": true, "rules": []object{{"port": 53, "action": "hijack-dns"}}, "final": "relay"},
 		"outbounds": []object{out},
+	}
+	if desktopDNS {
+		// Docker's 127.0.0.11 answers on loopback before TUN routing. The
+		// workbench instead uses this private listener for both TCP and UDP.
+		cfg["inbounds"] = append(cfg["inbounds"].([]object), object{
+			"type": "direct", "tag": "desktop-dns", "listen": "127.0.0.1", "listen_port": 53,
+		})
+		route := cfg["route"].(object)
+		route["rules"] = append([]object{{"inbound": "desktop-dns", "action": "hijack-dns"}}, route["rules"].([]object)...)
+		dns := cfg["dns"].(object)
+		dns["servers"] = append(dns["servers"].([]object), object{
+			"tag": "self-check", "type": "hosts", "predefined": object{"cagex-check.invalid": []string{"192.0.2.42", "2001:db8::42"}},
+		})
+		dns["rules"] = []object{{"domain": "cagex-check.invalid", "action": "route", "server": "self-check"}}
 	}
 	b, _ := json.MarshalIndent(cfg, "", "  ")
 	return b

@@ -22,7 +22,7 @@ import (
 //go:embed bundle
 var files embed.FS
 
-const version = "0.2.3"
+const version = "0.2.4"
 
 // The launcher patch reuses the same manifest, cache and Docker tags.
 const imageVersion = "0.2.0"
@@ -103,7 +103,15 @@ func unpack(dir string) error {
 				data = bytes.Replace(data, []byte(token), []byte(base64.StdEncoding.EncodeToString(content)), 1)
 			}
 		}
-		return write(target, data)
+		if e = write(target, data); e != nil {
+			return e
+		}
+		if p == "bundle/desktop-resolv.conf" {
+			// The bind mount is read by the unprivileged desktop user.
+			// This file has no secrets. Keep credential files private.
+			return os.Chmod(target, 0644)
+		}
+		return nil
 	})
 }
 func execute(ctx context.Context, root string, r request, log logFn) (result, error) {
@@ -248,7 +256,8 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 			log("解析本机网络设置")
 			path := filepath.Join(dir, "gateway.json")
 			old, _ := os.ReadFile(path)
-			if !fresh && r.Action != "save" && !bytes.Equal(old, candidate) {
+			comparable, _ := migratedGateway(old)
+			if !fresh && r.Action != "save" && !bytes.Equal(comparable, candidate) {
 				return res, errors.New("已有实例不允许意外覆盖代理。请停止后保存配置，或留空沿用原配置")
 			}
 			if fresh || r.Action == "save" {
@@ -301,16 +310,33 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 		if e != nil {
 			return res, e
 		}
+		cfg, upgrade := migratedGateway(cfg)
 		in := exec.CommandContext(ctx, "docker", "run", "--pull=never", "--rm", "-i", "--network", "none", gw, "check", "-c", "stdin")
 		in.Stdin = bytes.NewReader(cfg)
 		if e := in.Run(); e != nil {
 			return res, errors.New("网关配置或镜像验证失败。请停止后检查代理参数并保存设置")
+		}
+		if upgrade {
+			if e = write(filepath.Join(dir, "gateway.json"), cfg); e != nil {
+				return res, e
+			}
+			log("已更新旧实例的 DNS 设置，原代理保持不变")
 		}
 		log("启动网络与桌面，等待健康检查")
 		if _, e := compose("up", "-d", "--wait", "--wait-timeout", "150", "--pull", "never"); e != nil {
 			return res, e
 		}
 		res.Message = "桌面已就绪"
+	}
+	if r.Action != "desktop" {
+		probe, e := files.ReadFile("bundle/check-dns.py")
+		if e != nil {
+			return res, e
+		}
+		if _, e := compose("exec", "-T", "--user", "cage", "workbench", "timeout", "15", "python3", "-I", "-c", string(probe)); e != nil {
+			return res, errors.New("桌面 DNS 自检未通过。请先保存工作，停止实例并用新版启动器重新启动。请检查网关和 Docker 文件挂载")
+		}
+		log("桌面 DNS 自检通过 · A 和 AAAA 均由本地网关应答，未测试外部网络")
 	}
 	res.URL = fmt.Sprintf("http://127.0.0.1:%d/vnc.html?autoconnect=1&resize=remote", p.Port)
 	res.Password = p.Password
