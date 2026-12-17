@@ -1,0 +1,20 @@
+[
+  {
+    "Name": "runtime.tar",
+    "URL": "",
+    "SHA256": "65f15c3eab3876efd087c5d0e1e1bb11be761b7334db2424f29e84d92d1cbda3",
+    "Size": 21872640
+  },
+  {
+    "Name": "desktop.deb",
+    "URL": "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_19.28495.1_amd64.deb",
+    "SHA256": "ee0369ee509df6869a6181ea3cf25d0815a8fb802899ab5951b262e468f5b011",
+    "Size": 200155364
+  },
+  {
+    "Name": "cli.tgz",
+    "URL": "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-2.1.351.tgz",
+    "SHA256": "cd0db30fadf476d6503c0d0adeadd91bb2134b55c4ced9889f605410dba38fae",
+    "Size": 160965667
+  }
+]
