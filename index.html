@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CageX · 本地工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f2;color:#122b32;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:980px;margin:auto;padding:4vh 24px}header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+strong{display:flex;gap:10px;align-items:center;font-size:24px;letter-spacing:-1px}small,footer,p{color:#526871;font-size:13px}
+h1{font-size:clamp(30px,4vw,42px);letter-spacing:-1.5px;margin:48px 0 6px;line-height:1.2}p{margin:0 0 22px}
+section{display:grid;grid-template-columns:1.25fr 1fr;gap:18px}
+article,aside{border-radius:22px;padding:30px;box-shadow:0 8px 28px #193e4708}
+article{background:white;border:1px solid #dde5e6}aside{background:#102f38;color:white;display:flex;flex-direction:column}
+h2{font-size:17px;margin:0 0 22px}label{font-size:13px;font-weight:650;display:block;flex:1;min-width:0}
+input,select,button,a{width:100%;font:inherit;font-weight:500;display:block;border-radius:10px;padding:12px 10px;min-width:0}
+input,select{background:#f6f9f9;border:1px solid #d8e2e3;color:inherit;margin:6px 0 16px}
+input:focus,select:focus{outline:2px solid #26a180}button,a{text-align:center;cursor:pointer;border:0;background:#e7f1f0;color:#163d40;text-decoration:none;font-size:14px}
+[data-action]:not(#start){padding:11px 2px;font-size:13px}button:hover,a:hover{filter:brightness(.93)}button:disabled{opacity:.55;cursor:wait}#start,a{background:#92f0c8;color:#092f2f;font-weight:700;margin:20px 0 10px;font-size:16px}
+aside small{color:#a7bec3}code{font:16px monospace;color:#98f3cd}#log{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 20px;flex:1}
+#log div{padding:11px 0;border-bottom:1px solid #ffffff21}#log div:before{content:"›";color:#93facd;margin-right:10px}
+#ready{padding-top:16px}#copy{width:auto;background:#ffffff15;color:white}
+[hidden]{display:none!important}footer{margin-top:20px;font-size:12px;flex-wrap:wrap}
+@media(max-width:720px){section{grid-template-columns:1fr}main{padding:24px 14px}h1{margin-top:28px}article,aside{padding:22px}aside{min-height:230px}}
+</style>
+<main>
+<header><strong><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#102f38"/><path d="M26 10H14L8 20l6 10h12M19 14l11 12m0-12L19 26" stroke="#92f0c8" stroke-width="3" fill="none"/></svg>CageX</strong><small>仅限本机 · v0.1.0</small></header>
+<h1>启动你的工作空间</h1>
+<p>先启动 Docker。首次部署需要下载镜像和软件，后续可直接使用已有实例。</p>
+<section>
+<article>
+<h2>桌面配置</h2>
+<div class="line">
+<label>实例名称<input id="name" value="main" maxlength="24" autocomplete="off" spellcheck="false"></label>
+<label>本机端口<input id="port" value="6080" type="number" min="1024" max="65535"></label>
+</div>
+<label>桌面版本<select id="mode"><option value="full">完整版 · Claude Desktop + Claude Code</option><option value="base">基础版 · Chromium + 终端</option></select></label>
+<label>代理端口或 VLESS 链接<input id="proxy" type="password" placeholder="例如 7890，已有实例请留空" autocomplete="off"></label>
+<small>首次创建后，端口、版本与网络配置随实例保存。修改已有配置时请先停止，核对版本和端口后再保存。</small>
+<button id="start" data-action="start">一键部署 / 启动　→</button>
+<div class="line"><button data-action="status">查状态</button><button data-action="stop">停止</button><button data-action="save">保存设置</button><button data-action="rebuild">重建镜像</button></div>
+</article>
+<aside>
+<div class="line"><small>运行记录</small><code id="state">待命</code></div>
+<div id="log" aria-live="polite">输入配置后点击启动。<br>已有实例只需填写名称，点击查状态即可取回桌面入口。</div>
+<div id="ready" hidden>
+<div class="line"><small>桌面密码</small><code id="password"></code><button id="copy">复制</button></div>
+<a id="open" target="_blank" rel="noreferrer">打开桌面 ↗</a>
+</div>
+<small>关闭管理页不会停止已启动的桌面。停止会保留个人卷，请先保存工作。</small>
+</aside>
+</section>
+<footer><span>配置保存在本机，请勿分享管理链接或配置目录。</span><span>Docker Compose  ·  sing-box  ·  noVNC</span></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const key=location.hash.slice(1)||sessionStorage.getItem('cx')
+if(key)sessionStorage.setItem('cx',key)
+history.replaceState(null,'','/')
+function note(line){
+ const row=document.createElement('div');row.textContent=line;el('log').append(row)
+}
+function clearResult(){el('ready').hidden=true;el('password').textContent='';el('open').removeAttribute('href')}
+el('name').oninput=clearResult
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('password').textContent);el('copy').textContent='已复制'}catch{el('copy').textContent='请手动复制'}}
+async function run(action){
+ if(action==='save'&&!confirm('保存当前端口和版本？代理留空时保留原值。'))return
+ if(action==='rebuild'&&!confirm('重建会重新下载软件并重启桌面，未保存的内容将丢失。继续吗？'))return
+ if(action==='stop'&&!confirm('请先保存工作。确定停止此实例吗？'))return
+ clearResult();el('log').textContent='';el('state').textContent='进行中';el('copy').textContent='复制'
+ const controls=document.querySelectorAll('button,input,select')
+ controls.forEach(c=>c.disabled=true)
+ const body=JSON.stringify({action,name:el('name').value.trim(),port:Number(el('port').value),mode:el('mode').value,proxy:['start','save'].includes(action)?el('proxy').value:''})
+ if(['start','save'].includes(action))el('proxy').value=''
+ try{
+ const res=await fetch('/manage',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body})
+ if(!res.ok)throw Error(await res.text())
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+ let pending='',last
+ while(true){
+ const {value,done}=await reader.read();if(done)break
+ const lines=(pending+value).split('\n');pending=lines.pop()
+ for(const line of lines){if(!line)continue;last=JSON.parse(line);note(last.Message)}
+ }
+ if(!last)throw Error('未收到启动器响应')
+ el('state').textContent=last.Message.startsWith('未完成')?'未完成':'完成'
+ if(last.URL){
+ el('password').textContent=last.Password;el('open').href=last.URL;el('ready').hidden=false
+ }
+ }catch(e){note(e.message);el('state').textContent='连接中断'}
+ finally{controls.forEach(c=>c.disabled=false)}
+}
+document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>run(b.dataset.action))
+</script>
+</html>

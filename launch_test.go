@@ -1,0 +1,102 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+)
+
+const sample = "vless://12345678-1234-1234-1234-123456789abc@192.0.2.1:443?security=reality&sni=example.org&flow=xtls-rprx-vision&pbk=0repltKa-fbbJDdER3-AZreLMg0IYkunqK_V1owFCjw&sid=01234567&type=tcp&fp=chrome#test"
+
+func TestOutbound(t *testing.T) {
+	for _, s := range []string{"7890", "192.168.1.2:1080", sample} {
+		out, b, e := proxy(s)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if (b == "") != (s == sample) {
+			t.Fatal("build proxy mismatch")
+		}
+		data := gateway(out)
+		if !json.Valid(data) || strings.Contains(string(data), "#test") {
+			t.Fatal("gateway")
+		}
+		if dir := os.Getenv("CX_FIXTURES"); dir != "" {
+			if e = os.WriteFile(dir+"/"+out["type"].(string)+".json", data, 0600); e != nil {
+				t.Fatal(e)
+			}
+		}
+	}
+}
+func TestInvalid(t *testing.T) {
+	for _, v := range []string{"", "0", "-1", "65536", "abc", "1\nCX_MODE=bad", "bad.example:3128", "vless://bad", strings.Replace(sample, "tcp", "ws", 1), strings.Replace(sample, "sid=0", "sid=x", 1)} {
+		if _, _, e := proxy(v); e == nil || strings.Contains(e.Error(), "12345678-") {
+			t.Fatal("invalid input accepted or leaked")
+		}
+	}
+}
+func TestLocalOnly(t *testing.T) {
+	h := panel(t.TempDir(), "localhost", "test")
+	for _, v := range []struct{ host, key, origin string }{{"localhost", "", "http://localhost"}, {"localhost", "test", "https://example.org"}, {"attacker", "test", "http://localhost"}} {
+		r := httptest.NewRequest("POST", "http://"+v.host+"/manage", nil)
+		r.Header.Set("Authorization", "Bearer "+v.key)
+		r.Header.Set("Origin", v.origin)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Fatal(w.Code)
+		}
+	}
+}
+func TestProfiles(t *testing.T) {
+	dir := t.TempDir()
+	_, err := execute(context.Background(), dir, request{Name: "../bad"}, func(string) {})
+	if err == nil {
+		t.Fatal("unsafe name")
+	}
+	if e := unpack(dir); e != nil {
+		t.Fatal(e)
+	}
+	d, e := os.ReadFile(dir + "/stack.yaml")
+	if e != nil || !strings.Contains(string(d), gatewayImage) || !strings.Contains(string(d), "127.0.0.1:") {
+		t.Fatal("manifest")
+	}
+}
+
+func TestDocker(t *testing.T) {
+	if os.Getenv("CX_DOCKER") != "1" {
+		t.Skip("opt in with CX_DOCKER=1")
+	}
+	root := t.TempDir()
+	req := request{Name: "test-" + strings.ToLower(strings.ReplaceAll(token(6), "_", "x")), Port: 39842, Action: "start", Mode: "base", Proxy: "17890"}
+	call := func(action string) (result, error) {
+		req.Action = action
+		return execute(context.Background(), root, req, func(s string) { t.Log(s) })
+	}
+	defer func() {
+		if _, e := call("stop"); e != nil {
+			t.Error(e)
+		}
+	}()
+	first, err := call("start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Proxy = ""
+	s, err := call("status")
+	if err != nil || first.Password != s.Password || first.URL != s.URL {
+		t.Fatal(s.Message, err)
+	}
+	resp, err := http.Get(s.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatal(resp.StatusCode)
+	}
+}

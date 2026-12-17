@@ -1,0 +1,43 @@
+services:
+  gateway:
+    image: ghcr.io/sagernet/sing-box@sha256:50b11435f399d25940b5e78abd313a0b6b5a53a7e2ad0394180c8bdef1fa742f
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["./gateway.json:/etc/cx.json:ro"]
+    command: ["run","-c","/etc/cx.json"]
+    ports: ["127.0.0.1:${CX_PORT:?}:6080"]
+    healthcheck:
+      test: ["CMD","ip","link","show","cx0"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+    restart: unless-stopped
+  workbench:
+    image: cagex-workbench:${CX_TAG:?}
+    build:
+      context: ./desktop
+      extra_hosts: ["host.docker.internal:host-gateway"]
+      args:
+        CX_MODE: ${CX_MODE:?}
+        HTTP_PROXY: ${CX_BUILD_PROXY:-}
+        HTTPS_PROXY: ${CX_BUILD_PROXY:-}
+    network_mode: service:gateway
+    depends_on:
+      gateway:
+        condition: service_healthy
+        restart: true
+    environment:
+      CX_PASSWORD: ${CX_PASSWORD:?}
+    volumes: ["home:/home/cage"]
+    init: true
+    shm_size: 1gb
+    mem_limit: 6g
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","curl","--noproxy","*","-fsS","-o","/dev/null","http://127.0.0.1:6080/vnc.html"]
+      interval: 5s
+      timeout: 3s
+      retries: 18
+volumes:
+  home: {}

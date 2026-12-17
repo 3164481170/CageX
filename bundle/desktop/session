@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+cd /home/cage
+umask 077
+export XDG_RUNTIME_DIR="$(mktemp -d)"
+export XAUTHORITY="$XDG_RUNTIME_DIR/Xauthority"
+touch "$XAUTHORITY"
+xauth add "$DISPLAY" . "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+printf '%s\n' "${CX_PASSWORD:?}" | tigervncpasswd -f > "$XDG_RUNTIME_DIR/vnc"
+unset CX_PASSWORD
+Xtigervnc :1 -auth "$XAUTHORITY" -nolisten tcp -localhost yes -SecurityTypes VncAuth \
+  -PasswordFile "$XDG_RUNTIME_DIR/vnc" -geometry 1600x960 -depth 24 -AlwaysShared &
+for n in {1..80}; do xdpyinfo >/dev/null 2>&1 && break; sleep 0.15; done
+xdpyinfo >/dev/null
+dbus-run-session -- bash -c '
+  openbox &
+  xsetroot -solid "#132c36"
+  lxpanel &
+  xterm -fa "monospace" -fs 13 -bg "#0b1822" -fg "#dcfce7" -T "CageX  /  Projects" -e bash -c "cd ~/Projects; echo CageX; command -v claude && echo Type: claude; exec bash" &
+  wait
+' &
+websockify --web=/usr/share/novnc 6080 127.0.0.1:5901 &
+wait -n
+exit 1

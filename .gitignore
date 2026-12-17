@@ -1,0 +1,10 @@
+/dist/
+/cagex
+*.exe
+*.log
+.env*
+*.local
+*.secret
+state.json
+gateway.json
+.DS_Store
