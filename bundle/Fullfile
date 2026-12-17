@@ -1,0 +1,14 @@
+FROM cagex-workbench:0.2.0-base
+USER root
+RUN --network=none --mount=type=bind,target=/payload \
+    set -eu; export HOME=/root DEBIAN_FRONTEND=noninteractive; \
+    mkdir /tmp/cagex-deps; tar xf /payload/runtime.tar -C /tmp/cagex-deps; \
+    dpkg --unpack /tmp/cagex-deps/*.deb /payload/desktop.deb; \
+    dpkg --configure -a; \
+    tar xzf /payload/cli.tgz -C /usr/local/bin --strip-components=1 package/claude; \
+    chmod 755 /usr/local/bin/claude; \
+    mkdir -p /usr/local/share/doc/claude-code; \
+    tar xzf /payload/cli.tgz -C /usr/local/share/doc/claude-code --strip-components=1 package/LICENSE.md package/README.md; \
+    claude --version; command -v claude-desktop; \
+    rm -rf /tmp/cagex-deps
+USER cage

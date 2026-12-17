@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -21,19 +22,21 @@ import (
 //go:embed bundle
 var files embed.FS
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 type profile struct {
 	Port                       int
 	Password, BuildProxy, Mode string
 }
 type request struct {
-	Action, Name, Proxy, Mode string
-	Port                      int
+	Action, Name, Proxy, Mode, Download string
+	Report                              func(progress) `json:"-"`
+	Port                                int
 }
 type result struct {
 	Message       string
 	URL, Password string
+	Progress      *progress `json:",omitempty"`
 }
 type logFn func(string)
 
@@ -80,6 +83,15 @@ func unpack(dir string) error {
 }
 func execute(ctx context.Context, root string, r request, log logFn) (result, error) {
 	var res result
+	if r.Action == "probe" || r.Action == "export" {
+		if r.Mode != "base" && r.Mode != "full" {
+			return res, errors.New("请选择版本")
+		}
+		if r.Action == "export" && runtime.GOARCH != "amd64" {
+			return res, errors.New("离线镜像包目前仅提供 x64 版")
+		}
+		return prepare(ctx, root, r, profile{Mode: r.Mode}, log, r.Report)
+	}
 	if !validName.MatchString(r.Name) {
 		return res, errors.New("实例名须以小写字母开头，限 24 个小写字母、数字或连字符")
 	}
@@ -126,7 +138,16 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 	if err = unpack(dir); err != nil {
 		return res, err
 	}
-	env := append(os.Environ(), fmt.Sprintf("CX_PORT=%d", p.Port), "CX_MODE="+p.Mode, "CX_TAG="+version+"-"+p.Mode, "CX_PASSWORD="+p.Password, "CX_BUILD_PROXY="+p.BuildProxy, "COMPOSE_DISABLE_ENV_FILE=1")
+	platform := arch(ctx)
+	if platform != "linux/amd64" && platform != "linux/arm64" {
+		return res, errors.New("请切换至 Linux 容器，并检查 Docker 服务")
+	}
+	fast := platform == "linux/amd64"
+	gw := gatewayImage
+	if fast {
+		gw = localGateway
+	}
+	env := append(os.Environ(), "CX_GATEWAY="+gw, fmt.Sprintf("CX_PORT=%d", p.Port), "CX_MODE="+p.Mode, "CX_TAG="+version+"-"+p.Mode, "CX_PASSWORD="+p.Password, "CX_BUILD_PROXY="+p.BuildProxy, "COMPOSE_DISABLE_ENV_FILE=1")
 	compose := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "docker", append([]string{"compose", "-p", "cagex-" + r.Name, "-f", "stack.yaml"}, args...)...)
 		cmd.Env = env
@@ -170,12 +191,7 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 		}
 	} else {
 		if candidate != nil {
-			log("校验网关配置")
-			in := exec.CommandContext(ctx, "docker", "run", "--rm", "-i", "--network", "none", gatewayImage, "check", "-c", "stdin")
-			in.Stdin = bytes.NewReader(candidate)
-			if e := in.Run(); e != nil {
-				return res, errors.New("网关校验失败，请检查镜像仓库连接及节点参数")
-			}
+			log("解析本机网络设置")
 			path := filepath.Join(dir, "gateway.json")
 			old, _ := os.ReadFile(path)
 			if !fresh && r.Action != "save" && !bytes.Equal(old, candidate) {
@@ -209,21 +225,32 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 			}
 			return result{Message: "配置已保存，点击启动生效。个人卷未变更。"}, nil
 		}
-		log("准备桌面镜像 · 首次构建较慢，进度见终端")
-		if r.Action == "rebuild" {
-			if _, e := compose("build", "--no-cache", "workbench"); e != nil {
+		if fast {
+			if _, e := prepare(ctx, root, r, p, log, r.Report); e != nil {
 				return res, e
+			}
+		} else {
+			log("ARM64 使用 Docker 本地构建，下载缓存由 BuildKit 管理，进度见终端")
+			if r.Action == "rebuild" || imageID(ctx, "cagex-workbench:"+version+"-"+p.Mode) == "" {
+				if _, e := compose("build", "workbench"); e != nil {
+					return res, e
+				}
+			}
+			if imageID(ctx, gatewayImage) == "" {
+				if _, e := compose("pull", "gateway"); e != nil {
+					return res, e
+				}
 			}
 		}
-		if exec.CommandContext(ctx, "docker", "image", "inspect", "cagex-workbench:"+version+"-"+p.Mode).Run() != nil {
-			if _, e := compose("build", "workbench"); e != nil {
-				return res, e
-			}
+		log("验证网关配置")
+		cfg, e := os.ReadFile(filepath.Join(dir, "gateway.json"))
+		if e != nil {
+			return res, e
 		}
-		if exec.CommandContext(ctx, "docker", "image", "inspect", gatewayImage).Run() != nil {
-			if _, e := compose("pull", "gateway"); e != nil {
-				return res, e
-			}
+		in := exec.CommandContext(ctx, "docker", "run", "--pull=never", "--rm", "-i", "--network", "none", gw, "check", "-c", "stdin")
+		in.Stdin = bytes.NewReader(cfg)
+		if e := in.Run(); e != nil {
+			return res, errors.New("网关配置或镜像验证失败。请停止后检查代理参数并保存设置")
 		}
 		log("启动网络与桌面，等待健康检查")
 		if _, e := compose("up", "-d", "--wait", "--wait-timeout", "150", "--pull", "never"); e != nil {
@@ -237,4 +264,4 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 }
 
 const gatewayImage = "ghcr.io/sagernet/sing-box@sha256:50b11435f399d25940b5e78abd313a0b6b5a53a7e2ad0394180c8bdef1fa742f"
-const maxWait = 50 * time.Minute
+const maxWait = 6 * time.Hour

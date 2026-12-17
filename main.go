@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	_ "embed"
@@ -22,6 +23,16 @@ var page []byte
 
 func panel(root, host, key string) http.Handler {
 	var lock sync.Mutex
+	html := page
+	if exe, err := os.Executable(); err == nil {
+		offline := filepath.Join(filepath.Dir(exe), "offline")
+		if _, err = os.Stat(offline); err == nil {
+			html = bytes.ReplaceAll(page, []byte(`data-local="online"`), []byte(`data-local="offline"`))
+			if _, err = os.Stat(filepath.Join(offline, "full", "desktop.deb")); os.IsNotExist(err) {
+				html = bytes.ReplaceAll(html, []byte(`<option value="base">`), []byte(`<option value="base" selected>`))
+			}
+		}
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Frame-Options", "DENY")
@@ -33,7 +44,7 @@ func panel(root, host, key string) http.Handler {
 		}
 		if r.Method == "GET" && r.URL.Path == "/" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Write(page)
+			w.Write(html)
 			return
 		}
 		if r.Method != "POST" || r.URL.Path != "/manage" || r.Header.Get("Origin") != "http://"+host ||
@@ -51,11 +62,12 @@ func panel(root, host, key string) http.Handler {
 			return
 		}
 		defer lock.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), maxWait)
+		ctx, cancel := context.WithTimeout(r.Context(), maxWait)
 		defer cancel()
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		enc := json.NewEncoder(w)
 		notify := func(line string) { enc.Encode(result{Message: line}); http.NewResponseController(w).Flush() }
+		req.Report = func(stats progress) { enc.Encode(result{Progress: &stats}); http.NewResponseController(w).Flush() }
 		res, err := execute(ctx, root, req, notify)
 		if err != nil {
 			notify("未完成 · " + err.Error())

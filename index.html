@@ -21,11 +21,17 @@ aside small{color:#a7bec3}code{font:16px monospace;color:#98f3cd}#log{font-size:
 #ready{padding-top:16px}#copy{width:auto;background:#ffffff15;color:white}
 [hidden]{display:none!important}footer{margin-top:20px;font-size:12px;flex-wrap:wrap}
 @media(max-width:720px){section{grid-template-columns:1fr}main{padding:24px 14px}h1{margin-top:28px}article,aside{padding:22px}aside{min-height:230px}}
+.tools{margin-bottom:15px}.tools button{background:#eff4f6}
+#downloadView{padding:18px 0;border-bottom:1px solid #ffffff22}
+progress{margin:14px 0 6px;width:100%;height:11px;accent-color:#92f0c8}
+#log{max-height:340px;overflow-y:auto;font-size:13px}
+#pause{width:auto;color:#92f0c8;background:#ffffff14;margin:10px 0;font-size:12px;padding:6px 12px}
+@media(max-width:460px){article,aside{padding:16px}.line{gap:6px}#downloadView .line{flex-wrap:wrap}}
 </style>
-<main>
-<header><strong><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#102f38"/><path d="M26 10H14L8 20l6 10h12M19 14l11 12m0-12L19 26" stroke="#92f0c8" stroke-width="3" fill="none"/></svg>CageX</strong><small>仅限本机 · v0.1.0</small></header>
+<main data-local="online">
+<header><strong><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#102f38"/><path d="M26 10H14L8 20l6 10h12M19 14l11 12m0-12L19 26" stroke="#92f0c8" stroke-width="3" fill="none"/></svg>CageX</strong><small>仅限本机 · v0.2.0</small></header>
 <h1>启动你的工作空间</h1>
-<p>先启动 Docker。首次部署需要下载镜像和软件，后续可直接使用已有实例。</p>
+<p>先启动 Docker。x64 预构建桌面支持断点续传。已准备好离线包时，直接从离线目录启动。</p>
 <section>
 <article>
 <h2>桌面配置</h2>
@@ -34,14 +40,22 @@ aside small{color:#a7bec3}code{font:16px monospace;color:#98f3cd}#log{font-size:
 <label>本机端口<input id="port" value="6080" type="number" min="1024" max="65535"></label>
 </div>
 <label>桌面版本<select id="mode"><option value="full">完整版 · Claude Desktop + Claude Code</option><option value="base">基础版 · Chromium + 终端</option></select></label>
-<label>代理端口或 VLESS 链接<input id="proxy" type="password" placeholder="例如 7890，已有实例请留空" autocomplete="off"></label>
-<small>首次创建后，端口、版本与网络配置随实例保存。修改已有配置时请先停止，核对版本和端口后再保存。</small>
+<label>桌面运行代理 · 混合端口或 VLESS<input id="proxy" type="password" placeholder="首次必填，已有实例留空沿用" autocomplete="off"></label>
+<label>下载代理 · 可选 HTTP 端口<input id="download" inputmode="url" placeholder="留空使用系统网络，或填 7890 / 内网 IP:端口" autocomplete="off"></label>
+<div class="line tools"><button data-action="probe">检测下载源</button><button data-action="export">生成离线包</button></div>
+<small>下载独立于桌面代理。首次创建后，端口、版本与网络配置随实例保存。修改已有配置时请先停止，核对版本和端口后再保存。</small>
 <button id="start" data-action="start">一键部署 / 启动　→</button>
 <div class="line"><button data-action="status">查状态</button><button data-action="stop">停止</button><button data-action="save">保存设置</button><button data-action="rebuild">重建镜像</button></div>
 </article>
 <aside>
 <div class="line"><small>运行记录</small><code id="state">待命</code></div>
-<div id="log" aria-live="polite">输入配置后点击启动。<br>已有实例只需填写名称，点击查状态即可取回桌面入口。</div>
+<div id="downloadView" hidden>
+<div class="line"><span id="part"></span><code id="percent"></code></div>
+<progress id="meter" max="1" value="0"></progress>
+<div class="line"><small id="bytes"></small><small id="speed"></small></div>
+<div class="line"><small id="remain"></small><button id="pause">暂停下载</button></div>
+</div>
+<div id="log" aria-live="polite"><div>完整下载约 834 MB，基础版约 451 MB。</div><div>检测下载源和生成离线包均无需填写桌面运行代理。ARM64 仍使用本地构建。</div><div>已有实例只需填写名称，点击查状态取回桌面入口。</div></div>
 <div id="ready" hidden>
 <div class="line"><small>桌面密码</small><code id="password"></code><button id="copy">复制</button></div>
 <a id="open" target="_blank" rel="noreferrer">打开桌面 ↗</a>
@@ -57,37 +71,66 @@ const key=location.hash.slice(1)||sessionStorage.getItem('cx')
 if(key)sessionStorage.setItem('cx',key)
 history.replaceState(null,'','/')
 function note(line){
- const row=document.createElement('div');row.textContent=line;el('log').append(row)
+ const row=document.createElement('div');row.textContent=line;el('log').append(row);el('log').scrollTop=el('log').scrollHeight
 }
 function clearResult(){el('ready').hidden=true;el('password').textContent='';el('open').removeAttribute('href')}
 el('name').oninput=clearResult
 el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('password').textContent);el('copy').textContent='已复制'}catch{el('copy').textContent='请手动复制'}}
+if(document.querySelector('main').dataset.local==='offline'){
+ el('download').closest('label').hidden=true
+ document.querySelector('.tools').hidden=true
+ el('log').textContent='已识别离线目录。请选择与离线包对应的版本并使用新实例名，桌面服务仍需要运行代理。'
+}
+let updatedAt=0
+setInterval(()=>{
+ if(updatedAt&&Date.now()-updatedAt>5000){
+  el('speed').textContent='等待数据'
+  el('remain').textContent='已有 '+Math.floor((Date.now()-updatedAt)/1000)+' 秒未更新，超时将重试'
+ }
+},1000)
+function transfer(p){
+ updatedAt=p.Done===p.Total?0:Date.now()
+ const mb=n=>(n/1e6).toFixed(1)
+ const ratio=p.Done/p.Total
+ el('downloadView').hidden=false
+ el('part').textContent=p.Label
+ el('meter').value=ratio
+ el('percent').textContent=(ratio*100).toFixed(1)+'%'
+ el('bytes').textContent=mb(p.Done)+' / '+mb(p.Total)+' MB'
+ el('speed').textContent=p.Rate>0?(p.Rate>=100000?mb(p.Rate)+' MB/s':Math.round(p.Rate/1000)+' KB/s'):''
+ const sec=p.Rate>0?Math.ceil((p.Total-p.Done)/p.Rate):0
+ el('remain').textContent=ratio===1?'文件传输完成':sec?'预计剩余 '+Math.floor(sec/60)+' 分 '+sec%60+' 秒':'等待数据…'
+ el('pause').disabled=false;el('pause').hidden=ratio===1
+}
 async function run(action){
+ const controller=new AbortController()
+ el('pause').onclick=()=>controller.abort()
+ el('downloadView').hidden=true
  if(action==='save'&&!confirm('保存当前端口和版本？代理留空时保留原值。'))return
- if(action==='rebuild'&&!confirm('重建会重新下载软件并重启桌面，未保存的内容将丢失。继续吗？'))return
+ if(action==='rebuild'&&!confirm('重建会复用已校验缓存并重启桌面，未保存的内容将丢失。继续吗？'))return
  if(action==='stop'&&!confirm('请先保存工作。确定停止此实例吗？'))return
  clearResult();el('log').textContent='';el('state').textContent='进行中';el('copy').textContent='复制'
  const controls=document.querySelectorAll('button,input,select')
  controls.forEach(c=>c.disabled=true)
- const body=JSON.stringify({action,name:el('name').value.trim(),port:Number(el('port').value),mode:el('mode').value,proxy:['start','save'].includes(action)?el('proxy').value:''})
+ const body=JSON.stringify({action,download:el('download').value.trim(),name:el('name').value.trim(),port:Number(el('port').value),mode:el('mode').value,proxy:['start','save'].includes(action)?el('proxy').value:''})
  if(['start','save'].includes(action))el('proxy').value=''
  try{
- const res=await fetch('/manage',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body})
+ const res=await fetch('/manage',{signal:controller.signal,method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body})
  if(!res.ok)throw Error(await res.text())
  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
  let pending='',last
  while(true){
  const {value,done}=await reader.read();if(done)break
  const lines=(pending+value).split('\n');pending=lines.pop()
- for(const line of lines){if(!line)continue;last=JSON.parse(line);note(last.Message)}
+ for(const line of lines){if(!line)continue;const data=JSON.parse(line);if(data.Progress){transfer(data.Progress);continue}last=data;note(last.Message)}
  }
  if(!last)throw Error('未收到启动器响应')
  el('state').textContent=last.Message.startsWith('未完成')?'未完成':'完成'
  if(last.URL){
  el('password').textContent=last.Password;el('open').href=last.URL;el('ready').hidden=false
  }
- }catch(e){note(e.message);el('state').textContent='连接中断'}
- finally{controls.forEach(c=>c.disabled=false)}
+ }catch(e){if(controller.signal.aborted){note('已保存下载进度。再次点击原操作继续。');el('state').textContent='已暂停'}else{note(e.message);el('state').textContent='连接中断'}}
+ finally{updatedAt=0;el('pause').hidden=true;controls.forEach(c=>c.disabled=false)}
 }
 document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>run(b.dataset.action))
 </script>
