@@ -103,6 +103,16 @@ func TestDocker(t *testing.T) {
 	if out, e := cmd.CombinedOutput(); e != nil {
 		t.Fatalf("desktop shortcuts did not start: %s %v", out, e)
 	}
+	// Require an actual JS-rendered result, not just a browser process.
+	cmd = exec.Command("docker", "exec", strings.TrimSpace(string(id)), "bash", "-ec", `
+    grep -Eq '^NoNewPrivs:[[:space:]]+1$' /proc/self/status
+    grep -Eq '^Seccomp:[[:space:]]+2$' /proc/self/status
+    unshare -U true
+    if unshare -m true 2>/dev/null; then exit 1; fi
+    timeout 25 chromium --headless --disable-background-networking --no-first-run --user-data-dir="$(mktemp -d)" --dump-dom 'data:text/html,%3Cscript%3Edocument.title%3D6*7%3C/script%3E' 2>/tmp/browser-check.log | grep -Fq '<title>42</title>'`)
+	if out, e := cmd.CombinedOutput(); e != nil {
+		t.Fatalf("Chromium sandbox smoke test: %s %v", out, e)
+	}
 	req.Proxy = ""
 	s, err := call("status")
 	if err != nil || first.Password != s.Password || first.URL != s.URL {

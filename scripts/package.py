@@ -27,7 +27,8 @@ for system in ("windows", "darwin", "linux"):
                 info.external_attr = (0o100000 | mode) << 16
                 z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
             add(binary, target.read_bytes(), 0o755)
-            for doc in ("LICENSE", "README.md", "docs/desktop.png"):
+            for doc in ("LICENSE", "README.md", "docs/desktop.png", "docs/claude-linux.png",
+                        "bundle/security/LICENSE", "bundle/security/README.md"):
                 add(doc, Path(doc).read_bytes())
             if system == "darwin":
                 add("Start.command", '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\nexec ./CageX\n', 0o755)

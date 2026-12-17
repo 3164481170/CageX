@@ -34,6 +34,9 @@ services:
         CX_MODE: ${CX_MODE:?}
         HTTP_PROXY: ${CX_BUILD_PROXY:-}
         HTTPS_PROXY: ${CX_BUILD_PROXY:-}
+    security_opt:
+      - "no-new-privileges:true"
+      - "seccomp=./security/desktop.json"
     network_mode: service:gateway
     depends_on:
       gateway:

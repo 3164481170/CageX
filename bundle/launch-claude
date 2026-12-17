@@ -24,17 +24,42 @@ window() {
     done
     return 1
 }
-window && finish opened
+# An Electron shell can stay white if Docker blocks the child PID namespace.
+# Match the actual binary so a running Chromium window cannot satisfy the test.
+renderer() {
+    local path
+    for path in /proc/[0-9]*/comm; do
+        if [[ $(< "$path") == claude-desktop ]] 2>/dev/null &&
+           [[ $(readlink "${path%/*}/exe" 2>/dev/null) == "$app" ]] &&
+           tr '\0' ' ' 2>/dev/null < "${path%/*}/cmdline" | grep -Eq '(^| )--type=renderer( |$)'; then
+            return 0
+        fi
+    done
+    return 1
+}
 log=$(mktemp "$XDG_RUNTIME_DIR/claude.XXXXXX")
 trap 'rm -f "$log"' EXIT
-nohup claude-desktop </dev/null >"$log" 2>&1 &
-pid=$!
+pid=""
+if ! window; then
+    nohup claude-desktop </dev/null >"$log" 2>&1 &
+    pid=$!
+fi
+stable=0
 for n in {1..24}; do
     sleep .5
-    if grep -Eqi 'Failed to move to new namespace|No usable sandbox|setuid sandbox|SUID sandbox|zygote_host_impl.*Operation not permitted' "$log"; then
+    if grep -Eqi 'Failed to move to new namespace|No usable sandbox|setuid sandbox|SUID sandbox|zygote_host_impl.*Operation not permitted|Zygote could not fork' "$log"; then
         finish sandbox
     fi
-    window && finish opened
-    if ! kill -0 "$pid" 2>/dev/null && ((n>=6)); then finish exited; fi
+    if window; then
+        if renderer; then
+            stable=$((stable+1))
+            if ((stable>=4)); then finish opened; fi
+            continue
+        fi
+    elif [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null && ((n>=6)); then
+        finish exited
+    fi
+    stable=0
 done
+window && finish renderer
 finish pending

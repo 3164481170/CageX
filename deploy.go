@@ -22,7 +22,7 @@ import (
 //go:embed bundle
 var files embed.FS
 
-const version = "0.2.2"
+const version = "0.2.3"
 
 // The launcher patch reuses the same manifest, cache and Docker tags.
 const imageVersion = "0.2.0"
@@ -83,6 +83,13 @@ func unpack(dir string) error {
 		data, e := files.ReadFile(p)
 		if e != nil {
 			return e
+		}
+		if p == "bundle/security/moby-default.json" {
+			data, e = desktopPolicy(data)
+			if e != nil {
+				return e
+			}
+			target = filepath.Join(dir, "security", "desktop.json")
 		}
 		if p == "bundle/stack.yaml" {
 			for token, file := range map[string]string{"@SESSION@": "session", "@DESK@": "desk.py", "@HORIZON@": "horizon.svg"} {
@@ -228,7 +235,7 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 				if e != nil {
 					return res, e
 				}
-				log("正在启动 Claude Desktop，最多等待 12 秒检测窗口")
+				log("正在检测 Claude Desktop 窗口和渲染进程，请稍候")
 				output, e := compose("exec", "-T", "--user", "cage", "workbench", "bash", "-c", string(script))
 				if e != nil {
 					return res, e
@@ -313,11 +320,13 @@ func execute(ctx context.Context, root string, r request, log logFn) (result, er
 func desktopStatus(status string) string {
 	switch status {
 	case "opened":
-		return "已检测到 Claude Desktop 窗口。请打开桌面查看，尚未验证登录和联网。"
+		return "已检测到 Claude Desktop 窗口和渲染进程。请打开桌面查看，仍需确认联网和登录状态。"
 	case "missing":
 		return "未完成 · 此实例未安装 Claude Desktop。基础版需先停止实例，选择完整版并保存设置，再重新启动。"
+	case "renderer":
+		return "未完成 · Claude 窗口已出现，但未检测到稳定运行的渲染进程。请先保存工作，停止实例，再用新版启动器启动。"
 	case "sandbox":
-		return "未完成 · Claude Desktop 的沙箱启动失败。请检查 Docker 的用户命名空间及安全策略。可在宿主机使用官方桌面版。"
+		return "未完成 · Claude Desktop 的沙箱启动失败。请保存工作，停止实例后用新版重新启动。若仍失败，请检查 Docker 的用户命名空间及安全策略。"
 	case "session":
 		return "未完成 · 无法连接图形会话，请等待桌面加载后重试。"
 	case "exited":
